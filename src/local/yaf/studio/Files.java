@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import java.io.*;
+import java.security.*;
 import java.util.*;
 import java.util.zip.*;
 class Files {
@@ -61,17 +62,28 @@ class Files {
  e.guard();Uri out=DocumentsContract.createDocument(cr,dir,mime==null?"application/octet-stream":mime,title);
  if(out==null)throw new IOException();
  try{
+ MessageDigest written=MessageDigest.getInstance("SHA-256");
  if(video)Media.export(e,docs,names,out);
  else if(op.equals("/jpg"))Media.jpeg(e,docs.get(arg),out);
- else try(OutputStream stream=cr.openOutputStream(out)){
- if(stream==null)throw new IOException();
+ else try(OutputStream stream=new DigestOutputStream(Objects.requireNonNull(cr.openOutputStream(out)),written)){
  if(op.equals("/note"))stream.write(arg.getBytes("UTF-8"));
  else if(op.equals("/copy"))copy(docs.get(arg),stream);
  else try(ZipOutputStream zip=new ZipOutputStream(stream)){
  for(String n:names){e.guard();zip.putNextEntry(new ZipEntry(previous!=null&&n.equals("$prev")?previousName:n));copy(docs.get(n),zip);zip.closeEntry();}
  }}
  e.guard();
- try(InputStream verify=cr.openInputStream(out)){if(verify==null||verify.read()==-1&&!op.equals("/copy"))throw new IOException();}
+ MessageDigest read=MessageDigest.getInstance("SHA-256");
+ try(InputStream verify=cr.openInputStream(out)){
+    if(verify==null)throw new IOException();
+    byte[] buffer=new byte[65536];
+    int n;
+    while((n=verify.read(buffer))!=-1){e.guard();read.update(buffer,0,n);}
+ }
+ byte[] hash=read.digest();
+ if(!video&&!op.equals("/jpg")&&!MessageDigest.isEqual(written.digest(),hash))
+    throw new Cloud.Issue("Записанные данные не совпадают с исходными.");
+ e.guard();
+ e.record("SHA-256 • "+String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,hash)));
  previous=out;
  previousName=title;
  return "Создан и открыт для проверки • "+title;
