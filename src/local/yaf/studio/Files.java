@@ -1,0 +1,85 @@
+package local.yaf.studio;
+import android.content.*;
+import android.net.Uri;
+import android.database.Cursor;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import java.io.*;
+import java.util.*;
+import java.util.zip.*;
+class Files {
+ Uri previous;
+ String previousName;
+ Engine e; ContentResolver cr; Uri tree,dir;
+ Files(Engine service)throws Exception{
+ e=service;cr=e.getContentResolver();
+ String folder=e.prefs.getString("tree","");
+ if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
+ tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
+ }
+ String run(String op,String arg)throws Exception{
+ TreeMap<String,Uri> docs=new TreeMap<>();HashSet<String> duplicates=new HashSet<>();
+ if(!op.equals("/note")){
+ Map<String,String> folders=new LinkedHashMap<>();
+ folders.put("",DocumentsContract.getTreeDocumentId(tree));
+ Set<String> visited=new HashSet<>();
+ int seen=0;
+ while(!folders.isEmpty()){
+ String prefix=folders.keySet().iterator().next();
+ String id=folders.remove(prefix);
+ if(!visited.add(id)||prefix.length()>1024)throw new Cloud.Issue("Циклическая или слишком глубокая папка.");
+ Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
+ try(Cursor c=cr.query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null,null)){
+ if(c==null)throw new IOException();
+ while(c.moveToNext()){e.guard();
+ if(++seen>5000)throw new Cloud.Issue("Выбери папку до 5000 элементов.");
+ String name=c.getString(1);if(name==null||name.startsWith(".")||name.contains("/")||name.contains("\\"))continue;
+ if(name.contains("|")||name.matches("(?s).*\\p{Cntrl}.*"))continue;
+ name=prefix+name;
+ if(Document.MIME_TYPE_DIR.equals(c.getString(2))){
+ if(folders.put(name+"/",c.getString(0))!=null)throw new Cloud.Issue("Неоднозначная папка.");
+ continue;
+ }
+ if(docs.put(name,DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)))!=null)duplicates.add(name);
+ }}}}
+ boolean video=op.matches("/(join|mute)");
+ if(op.equals("/list")||op.equals("/find")){
+ StringBuilder result=new StringBuilder();int count=0;
+ for(String n:docs.keySet())if(n.toLowerCase(Locale.ROOT).contains(arg.toLowerCase(Locale.ROOT))){if(++count<=60)result.append("\n").append(n);}
+ return "Найдено "+count+(count>60?" • первые 60":"")+result;
+ }
+ String[] names=op.equals("/note")?new String[0]:!op.matches("/(join|zip)")?new String[]{arg}:arg.split("\\|",-1);
+ if(previous!=null){
+    docs.put("$prev",previous);
+    duplicates.remove("$prev");
+ }
+ Set<Uri> used=new HashSet<>();
+ for(int i=0;i<names.length;i++){String n=names[i]=names[i].trim();if(!docs.containsKey(n)||duplicates.contains(n)||!used.add(docs.get(n)))throw new Cloud.Issue("Имя отсутствует или неоднозначно. Проверь /list.");}
+ String stem="Yaf-"+UUID.randomUUID().toString().substring(0,8);
+ String title=video?stem+".mp4":op.equals("/jpg")?stem+".jpg":op.equals("/zip")?stem+".zip":op.equals("/note")?stem+".txt":stem+"-"+arg.substring(arg.lastIndexOf("/")+1);
+ String mime=video?"video/mp4":op.equals("/jpg")?"image/jpeg":op.equals("/zip")?"application/zip":op.equals("/note")?"text/plain":cr.getType(docs.get(arg));
+ e.guard();Uri out=DocumentsContract.createDocument(cr,dir,mime==null?"application/octet-stream":mime,title);
+ if(out==null)throw new IOException();
+ try{
+ if(video)Media.export(e,docs,names,out);
+ else if(op.equals("/jpg"))Media.jpeg(e,docs.get(arg),out);
+ else try(OutputStream stream=cr.openOutputStream(out)){
+ if(stream==null)throw new IOException();
+ if(op.equals("/note"))stream.write(arg.getBytes("UTF-8"));
+ else if(op.equals("/copy"))copy(docs.get(arg),stream);
+ else try(ZipOutputStream zip=new ZipOutputStream(stream)){
+ for(String n:names){e.guard();zip.putNextEntry(new ZipEntry(previous!=null&&n.equals("$prev")?previousName:n));copy(docs.get(n),zip);zip.closeEntry();}
+ }}
+ e.guard();
+ try(InputStream verify=cr.openInputStream(out)){if(verify==null||verify.read()==-1&&!op.equals("/copy"))throw new IOException();}
+ previous=out;
+ previousName=title;
+ return "Создан и открыт для проверки • "+title;
+ }catch(Exception err){try{DocumentsContract.deleteDocument(cr,out);}catch(Exception ignored){}throw err;}
+ }
+ void copy(Uri src,OutputStream out)throws Exception{
+ long total=0,last=0;
+ try(InputStream in=cr.openInputStream(src)){if(in==null)throw new IOException();byte[] b=new byte[65536];int n;
+ while((n=in.read(b))!=-1){e.guard();out.write(b,0,n);total+=n;if(total-last>=16777216){e.record("Обработано "+(total/1048576)+" МБ");last=total;}}}
+ }
+}

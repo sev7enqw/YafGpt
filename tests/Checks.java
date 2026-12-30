@@ -1,0 +1,41 @@
+package local.yaf.studio;
+
+import java.time.*;
+
+public class Checks {
+    static int checks;
+    static void check(boolean ok){
+        if(!ok)throw new AssertionError("case "+(checks+1));
+        checks++;
+    }
+    public static void main(String[] args){
+        for(String bad:new String[]{"/sh id","/zip ../x","/copy .secret","/copy a\\b","/join a",
+                "/join a||b","/list x","/find","/copy /root","/zip a|","/mute a|b","/jpg a\nb"}){
+            try{Protocol.parse(bad);check(false);}catch(IllegalArgumentException expected){check(true);}
+        }
+        check(Protocol.parse("/note a|b")[1].equals("a|b"));
+        check(Protocol.parse("/join dir/a|b")[1].equals("dir/a|b"));
+        check(!Protocol.allow(0,"/join",true));
+        check(!Protocol.allow(1,"/zip",false));
+        check(Protocol.allow(1,"/copy",true));
+        check(Navigation.route("Найди фото за июнь 2024").equals("/photos 2024-06"));
+        check(Navigation.route("Скопируй My.txt").equals("/copy My.txt"));
+        long[] range=Protocol.month("2024-03",ZoneId.of("Europe/Berlin"));
+        check(range[1]-range[0]==(31*24-1)*3600000L);
+        check(new Plan("/plan\n/note demo\n/zip $prev").steps.size()==2);
+        for(String bad:new String[]{"/plan\n/zip $prev\n/note demo","/plan\n/note x\n/open App","/plan\n/note x\n/note x"}){
+            try{new Plan(bad);check(false);}catch(IllegalArgumentException expected){check(true);}
+        }
+        Session session=new Session();
+        check(session.begin());
+        check(!session.begin());
+        long old=session.finish();
+        check(session.idle(old));
+        check(session.begin());
+        check(!session.idle(old));
+        long current=session.finish();
+        check(!session.idle(old));
+        check(session.idle(current));
+        System.out.println("PASS "+checks);
+    }
+}

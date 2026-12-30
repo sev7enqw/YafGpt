@@ -1,0 +1,58 @@
+package local.yaf.studio;
+
+import java.util.Locale;
+import java.time.*;
+
+final class Protocol {
+    static long[] month(String arg,ZoneId zone){
+        try{
+            YearMonth month=YearMonth.parse(arg);
+            return new long[]{month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                    month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()};
+        }catch(DateTimeException ex){throw new IllegalArgumentException();}
+    }
+    static String[] parse(String raw) {
+        String[] parts = raw.trim().split("\\s+", 2);
+        String op = parts[0], arg = parts.length == 2 ? parts[1] : "";
+        if (raw.length() > 4000 || !op.matches("/(list|status|help|find|photos|copy|jpg|mute|note|zip|join)")
+                || arg.isEmpty() != op.matches("/(list|status|help)"))
+            throw new IllegalArgumentException();
+        if (!op.equals("/note")) {
+            String[] paths = arg.split("\\|",-1);
+            if (paths.length > 32 || paths.length > 1 && !op.matches("/(zip|join)")
+                    || op.equals("/join") && paths.length < 2) throw new IllegalArgumentException();
+            for (String path : paths)
+                for (String part : path.split("/",-1))
+                    if (part.trim().isEmpty() || part.startsWith(".") || part.matches("(?s).*[\\\\\\p{Cntrl}].*"))
+                        throw new IllegalArgumentException();
+        }
+        return new String[]{op,arg};
+    }
+
+    static boolean write(String op) { return !op.matches("/(list|status|help|find|photos)"); }
+    static boolean allow(int mode,String op,boolean saved) {
+        return mode == 2 || mode == 1 && saved || mode == 0 && !write(op);
+    }
+}
+
+final class Navigation {
+    static String route(String s) {
+        String lower=s.trim().toLowerCase(Locale.ROOT);
+        if (lower.matches("/gallery|открой галерею")) return "/open Галерея";
+        if (lower.matches("покажи файлы|список файлов")) return "/list";
+        String[] months="январь февраль март апрель май июнь июль август сентябрь октябрь ноябрь декабрь".split(" ");
+        for(int i=0;i<12;i++){
+            String phrase="найди фото за "+months[i];
+            if(lower.equals(phrase)||lower.matches(phrase+" [0-9]{4}")){
+                int year=lower.equals(phrase)?Year.now().getValue():Integer.parseInt(lower.substring(phrase.length()+1));
+                return "/photos "+YearMonth.of(year,i+1);
+            }
+        }
+        String[] verbs={"найди ","создай заметку ","скопируй ","убери звук из ","открой ","объедини видео "};
+        String[] commands={"/find ","/note ","/copy ","/mute ","/open ","/join "};
+        for(int i=0;i<verbs.length;i++)
+            if(lower.startsWith(verbs[i])) return commands[i]+s.trim().substring(verbs[i].length());
+        return s.trim();
+    }
+    static boolean valid(String name) { return name.matches("[^|\\p{Cntrl}]{1,100}"); }
+}

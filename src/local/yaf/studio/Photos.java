@@ -1,0 +1,57 @@
+package local.yaf.studio;
+
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore.Images.Media;
+import android.util.Size;
+import java.time.*;
+import java.util.*;
+
+final class Photos {
+    static final String FULL="android.permission.READ_MEDIA_IMAGES";
+    static final String PART="android.permission.READ_MEDIA_VISUAL_USER_SELECTED";
+    static String[] permissions(){
+        if(Build.VERSION.SDK_INT>=34)return new String[]{FULL,PART};
+        return new String[]{Build.VERSION.SDK_INT>=33?FULL:"android.permission.READ_EXTERNAL_STORAGE"};
+    }
+    static class Card {
+        final Uri uri;
+        final Bitmap preview;
+        final String label;
+        Card(Uri uri,Bitmap preview,String label){
+            this.uri=uri;this.preview=preview;this.label=label;
+        }
+    }
+    static volatile List<Card> results=Collections.emptyList();
+
+    static String find(Engine e,String arg)throws Exception{
+        results=Collections.emptyList();
+        boolean partial=e.checkSelfPermission(permissions()[0])!=0;
+        if(partial && (Build.VERSION.SDK_INT<34 || e.checkSelfPermission(PART)!=0))
+            throw new Cloud.Issue("Нажми «Доступ к фото» и повтори запрос.");
+        long[] range=Protocol.month(arg,ZoneId.systemDefault());
+        ContentResolver cr=e.getContentResolver();
+        List<Card> cards=new ArrayList<>();
+        int count;
+        try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME},
+                "datetaken >= ? AND datetaken < ?",new String[]{""+range[0],""+range[1]},"datetaken DESC")){
+            if(c==null)throw new Cloud.Issue("Медиатека недоступна.");
+            count=c.getCount();
+            while(cards.size()<12 && c.moveToNext()){
+                e.guard();
+                Uri uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
+                Bitmap preview=null;
+                try{preview=cr.loadThumbnail(uri,new Size(144,144),null);}
+                catch(java.io.IOException ignored){}
+                cards.add(new Card(uri,preview,c.getString(1)));
+            }
+        }
+        e.guard();
+        results=cards;
+        return (partial?"Частичный доступ • ":"")+"Фото за "+arg+" по дате съёмки • "+count+
+               (count>12?" • показаны последние 12":"")+". Без даты пропущены.";
+    }
+}
