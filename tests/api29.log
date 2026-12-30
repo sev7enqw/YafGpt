@@ -24,3 +24,19 @@ duration=6.000000
 size=214913
 [/FORMAT]
 e95fbec7b248d0ecab6f6c2086ca20791ad1ff2c337482b138487e7a384fd3f0  /tmp/render.mp4
+12-30 21:05:09.002  1988  2535 I ActivityTaskManager: START u0 {act=android.settings.SETTINGS cmp=com.android.settings/.homepage.SettingsHomepageActivity} from uid 10116
+12-30 21:05:09.275  4095  4118 I YafTest : 0 busy=true Готов к работе
+12-30 21:05:12.535  4095  4121 I YafTest : delay start
+12-30 21:05:19.312  4095  4118 I YafTest : 10 busy=true Выполняю /join
+12-30 21:05:29.337  4095  4118 I YafTest : 20 busy=true Выполняю /join
+12-30 21:05:39.347  4095  4118 I YafTest : 30 busy=true Выполняю /join
+12-30 21:05:49.362  4095  4118 I YafTest : 40 busy=true a.mp4 • 40%
+12-30 21:05:59.438  4095  4118 I YafTest : 50 busy=true b.mp4 • 80%
+12-30 21:06:09.533  4095  4118 I YafTest : 60 busy=true Готов к работе
+12-30 21:06:10.539  4095  4118 I YafTest : › /status
+12-30 21:06:10.539  4095  4118 I YafTest : Android 10 • папка выбрана
+12-30 21:06:10.539  4095  4118 I YafTest : › /join a.mp4|b.mp4|c.mp4
+12-30 21:06:10.539  4095  4118 I YafTest : План • /join a.mp4|b.mp4|c.mp4
+12-30 21:06:10.539  4095  4118 I YafTest : MP4 • 214913 байт • 6000 мс • AVC без звука
+12-30 21:06:10.539  4095  4118 I YafTest : SHA-256 • 42dd84060ca7930a0025ce30cf8e3acb2b5a3258b0614d2144a0dadf54c9c106
+12-30 21:06:10.539  4095  4118 I YafTest : Создан и открыт для проверки • Yaf-e91d6732.mp4
