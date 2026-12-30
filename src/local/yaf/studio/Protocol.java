@@ -17,7 +17,7 @@ final class Protocol {
         if (raw.length() > 4000 || !op.matches("/(list|status|help|find|photos|copy|jpg|mute|note|zip|join)")
                 || arg.isEmpty() != op.matches("/(list|status|help)"))
             throw new IllegalArgumentException();
-        if (!op.equals("/note")) {
+        if (!arg.isEmpty() && !op.equals("/note")) {
             String[] paths = arg.split("\\|",-1);
             if (paths.length > 32 || paths.length > 1 && !op.matches("/(zip|join)")
                     || op.equals("/join") && paths.length < 2) throw new IllegalArgumentException();

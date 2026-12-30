@@ -9,6 +9,7 @@ public class Checks {
         checks++;
     }
     public static void main(String[] args){
+        for(String op:new String[]{"/help","/list","/status"})check(Protocol.parse(op)[1].isEmpty());
         for(String bad:new String[]{"/sh id","/zip ../x","/copy .secret","/copy a\\b","/join a",
                 "/join a||b","/list x","/find","/copy /root","/zip a|","/mute a|b","/jpg a\nb"}){
             try{Protocol.parse(bad);check(false);}catch(IllegalArgumentException expected){check(true);}

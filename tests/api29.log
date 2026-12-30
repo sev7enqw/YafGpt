@@ -1,0 +1,26 @@
+12-30 21:02:26.350  1988  2399 I ActivityTaskManager: START u0 {act=android.settings.SETTINGS cmp=com.android.settings/.homepage.SettingsHomepageActivity} from uid 10116
+12-30 21:02:27.292  3667  3697 I YafTest : 0 busy=true Готов к работе
+12-30 21:02:29.949  3667  3952 I YafTest : delay start
+12-30 21:02:37.528  3667  3697 I YafTest : 10 busy=true Выполняю /join
+12-30 21:02:47.579  3667  3697 I YafTest : 20 busy=true Выполняю /join
+12-30 21:02:49.249  1988  2013 I ActivityTaskManager: Displayed com.android.settings/.homepage.SettingsHomepageActivity: +18s938ms
+12-30 21:02:57.617  3667  3697 I YafTest : 30 busy=true Выполняю /join
+12-30 21:03:07.669  3667  3697 I YafTest : 40 busy=true a.mp4 • 10%
+12-30 21:03:17.733  3667  3697 I YafTest : 50 busy=true b.mp4 • 95%
+12-30 21:03:25.862  3667  3697 I YafTest : › /status
+12-30 21:03:25.862  3667  3697 I YafTest : Проверь команду через /help. Команды оболочки не выполняются.
+12-30 21:03:25.862  3667  3697 I YafTest : › /join a.mp4|b.mp4|c.mp4
+12-30 21:03:25.862  3667  3697 I YafTest : План • /join a.mp4|b.mp4|c.mp4
+12-30 21:03:25.862  3667  3697 I YafTest : MP4 • 214913 байт • 6000 мс • AVC без звука
+12-30 21:03:25.862  3667  3697 I YafTest : Создан и открыт для проверки • Yaf-8b79c01b.mp4
+[STREAM]
+codec_name=h264
+codec_type=video
+duration=6.000000
+nb_frames=144
+[/STREAM]
+[FORMAT]
+duration=6.000000
+size=214913
+[/FORMAT]
+e95fbec7b248d0ecab6f6c2086ca20791ad1ff2c337482b138487e7a384fd3f0  /tmp/render.mp4

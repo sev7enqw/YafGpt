@@ -12,7 +12,7 @@ done
 adb root
 adb wait-for-device
 until adb shell getprop sys.boot_completed | grep -q 1; do sleep 5; done
-adb install -r out/Studio.apk
+adb install --no-incremental -r out/Studio.apk
 adb shell am force-stop local.yaf.studio
 adb shell input keyevent 82
 adb shell mkdir -p /data/data/local.yaf.studio/files
