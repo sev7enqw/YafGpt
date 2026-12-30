@@ -56,6 +56,15 @@ final class TaskStore extends SQLiteOpenHelper {
     void status(long id,String state,String result){
         getWritableDatabase().execSQL("UPDATE task SET state=?,result=? WHERE id=?",new Object[]{state,result,id});
     }
+    void complete(long id,String state,String result){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            if(state.equals("COMPLETED"))checkpoint(id,null);
+            status(id,state,result);
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     void begin(long id,String call){
         getWritableDatabase().execSQL("UPDATE task SET pending=? WHERE id=?",new Object[]{call,id});
     }
@@ -64,6 +73,18 @@ final class TaskStore extends SQLiteOpenHelper {
     }
     void event(long id,String message){
         getWritableDatabase().execSQL("INSERT INTO event(task,time,message) VALUES(?,?,?)",new Object[]{id,System.currentTimeMillis(),message});
+    }
+    boolean canNotify(long id){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM task WHERE id=? AND state='NETWORK' AND source='' AND pending IS NULL",new String[]{""+id})){
+            return c.moveToFirst();
+        }
+    }
+    String audit(long id){
+        StringBuilder b=new StringBuilder();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT time,message FROM event WHERE task=? ORDER BY id DESC LIMIT 50",new String[]{""+id})){
+            while(c.moveToNext()&&b.length()<32000)b.insert(0,new Date(c.getLong(0))+"\n"+c.getString(1)+"\n\n");
+        }
+        return b.length()==0?"Нет событий":b.toString();
     }
     String history(){
         StringBuilder b=new StringBuilder();

@@ -10,11 +10,11 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=new Workspace(e.getFilesDir(),e.job.project);
-        add("tree");add("grep","text");add("read","path");add("write","path","text");
+        add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
         add("unpack","archive","folder");add("pack");add("pdf","path");add("avatar","title");
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
-        add("note","text");add("join","paths");add("zip","paths");add("photos","month");
+        add("note","text");add("join","paths");add("zip","paths");add("photos","month");add("scene","month","query");
         add("movie","paths","title","subtitles");add("ask","question");
     }
     void add(String name,String... keys){tools.put(name,keys);}
@@ -48,19 +48,26 @@ final class ToolRegistry {
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
         for(String key:keys)if(!(a.opt(key) instanceof String))throw new IllegalArgumentException();
         String arg=keys.length==0?"":a.getString(keys[0]);
+        if(e.remote&&name.matches("js|run|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(name.equals("open")){
+            if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");
+            e.store.begin(e.job.id,"Открытие приложения");
+            return AppCapabilities.open(e,arg);
+        }
         if(name.equals("ask"))return e.waitFor(arg,false,"");
-        boolean write=!name.matches("tree|read|grep|diff|run|js|list|find|photos");
+        boolean write=!name.matches("apps|tree|read|grep|diff|run|js|list|find|scene|photos");
         String detail=keys.length==0?"":arg;
         if(keys.length>1)for(int i=1;i<keys.length;i++)detail+="\n"+a.getString(keys[i]);
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
-        e.broker.approve("/"+name,detail,write,name.matches("js|run|undo|photos|write|pack|movie"));
+        e.broker.approve("/"+name,detail,write,name.matches("apps|js|run|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
         if(write)e.store.begin(e.job.id,name+" "+call);
         switch(name){
+            case "apps":return AppCapabilities.discover(e);
             case "tree":return w.search("");
             case "grep":return w.search(arg);
             case "read":return w.read(arg);
@@ -69,6 +76,7 @@ final class ToolRegistry {
             case "undo":return w.undo(arg);
             case "run":return Sandbox.run(e,w.read(arg));
             case "js":return Sandbox.run(e,arg);
+            case "scene":return Photos.scene(e,arg,a.getString("query"));
             case "photos":return Photos.find(e,arg);
             case "pack":return Artifacts.pack(e,w);
             case "pdf":return Artifacts.pdf(e,w.read(arg));

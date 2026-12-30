@@ -125,6 +125,7 @@ public class Desk extends Activity {
  super.onCreate(bundle);
  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  prefs=getSharedPreferences("studio",0);
+ if(Engine.live==null)TaskStore.get(this).recover();
  scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
@@ -157,7 +158,7 @@ public class Desk extends Activity {
  LinearLayout send=row(body);accent(button(send,"Выполнить",v->submit(input.getText().toString().trim())));
  button(send,"Стоп",v->stop());
  LinearLayout apps=row(body);
- button(apps,"Открыть галерею",v->{if(!locked())Launcher.open(this,"Галерея",null);});
+ button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
  cards=panel(false);add(body,cards);
  LinearLayout shortcuts=row(body);
@@ -179,6 +180,15 @@ public class Desk extends Activity {
         startForegroundService(new Intent(this,Engine.class).setAction("resume").putExtra("id",id));select(0);}
     catch(NumberFormatException ex){toast("Укажи номер");}
  });
+ button(pages[2],"Журнал по номеру",v->{
+    try{
+        long id=Long.parseLong(number.getText().toString());
+        new Thread(()->{
+            String log=TaskStore.get(this).audit(id);
+            runOnUiThread(()->tasks.setText(log));
+        }).start();
+    }catch(NumberFormatException ex){toast("Укажи номер");}
+ });
  tasks=text(pages[2],"",14,LIGHT);tasks.setTextIsSelectable(true);
  button(body,"Пример плана",v->{if(input.length()==0)input.setText("/plan\n/note Пример заметки\n/zip $prev");});
  body=pages[4];
@@ -193,7 +203,9 @@ public class Desk extends Activity {
  text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. Результаты инструментов и ответы в Telegram требуют отдельного согласия. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  body=shell;
- select(0);
+ long selected=getIntent().getLongExtra("showTask",-1);
+ if(selected>0)number.setText(""+selected);
+ select(selected>0?2:0);
  }
  void resetRules(){SharedPreferences.Editor ed=prefs.edit().putInt("policy",1);for(String k:prefs.getAll().keySet())if(k.startsWith("allow/"))ed.remove(k);ed.apply();}
  void release(){for(UriPermission u:getContentResolver().getPersistedUriPermissions())try{getContentResolver().releasePersistableUriPermission(u.getUri(),(u.isReadPermission()?1:0)|(u.isWritePermission()?2:0));}catch(Exception ignore){}}
@@ -234,9 +246,9 @@ public class Desk extends Activity {
  shown=Engine.question;askBox.removeAllViews();askBox.setVisibility(shown.isEmpty()?8:0);
  if(shown.isEmpty()||ticket==null)return;select(0);
  text(askBox,shown,16,LIGHT);
- if(Engine.live!=null&&Engine.live.requestOpen){
- Engine active=Engine.live;String task=Engine.draft;
- accent(button(askBox,"Открыть сейчас",v->Launcher.open(this,task,active)));
+ if(ticket.requestOpen){
+ Engine active=ticket;String task=Engine.draft;
+ accent(button(askBox,"Открыть сейчас",v->{if(active.approval==id)Launcher.open(this,task,active);}));
  }else if(Engine.permission){
  accent(button(askBox,"Разрешить один раз",v->ticket.reply(id,"once")));
  if(!ticket.remote&&!Engine.draft.startsWith("/plan")&&!Engine.draft.startsWith("#")){

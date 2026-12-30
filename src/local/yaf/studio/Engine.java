@@ -20,7 +20,7 @@ public class Engine extends Service {
  TaskStore store;
  volatile TaskStore.Job job;
  CapabilityBroker broker;
- String connection=UUID.randomUUID().toString();
+ volatile String connection=UUID.randomUUID().toString();
  volatile long approval;
  synchronized void reply(long id,String text){
     if(approval==id&&!question.isEmpty()&&response.isEmpty())response.offer(text);
@@ -69,7 +69,7 @@ public class Engine extends Service {
  lastStart=id;if(!busy)foreground(false);
  String s=i.getStringExtra("task");
  if("telegram".equals(i.getAction())){
- if(poll==null){expires=SystemClock.elapsedRealtime()+300000;pair=Cloud.random().substring(0,18);poll=new Thread(this::polling);poll.start();}
+ if(poll==null){connection=UUID.randomUUID().toString();expires=SystemClock.elapsedRealtime()+300000;pair=Cloud.random().substring(0,18);poll=new Thread(this::polling);poll.start();}
  }else if("resume".equals(i.getAction())){
     if(!store.resume(i.getLongExtra("id",-1),prefs))record("Возобновление недоступно. Проверь проект и статус.");
     if(!pump()&&!busy&&poll==null)stopSelfResult(id);
@@ -99,29 +99,26 @@ public class Engine extends Service {
  ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
     if(remote)broker.approve("Отправить задачу из Telegram в OpenAI?",s,false,true);
-    return new AgentOrchestrator(this,tools,(m,h,t)->Cloud.turn(prefs,m,h,t)).run(s);
- }
- if(raw.startsWith("/open ")||raw.startsWith("/screen ")){
- boolean manual=raw.startsWith("/screen ");
- if(manual)return "Управление экраном недоступно.";
- String task=raw.substring(raw.indexOf(' ')+1).trim();
- if(!Navigation.valid(task)||(!manual&&task.contains("|")))return "Проверь имя приложения и шаги.";
- requestOpen=true;
- try{
- String decision=waitFor("Открыть на экране телефона? "+task,true,task);
- if(decision.equals("missing"))return "Не удалось открыть приложение.";
- if(!decision.equals("launched"))return "Запуск отменён.";
- return "Запрос передан Android. Проверь открывшееся окно.";
- }finally{requestOpen=false;}
+    return new AgentOrchestrator(job.model,job.checkpoint,(m,h,t)->Cloud.turn(prefs,m,h,t)){
+        JSONArray schemas()throws Exception{return tools.schemas();}
+        String invoke(String name,JSONObject args)throws Exception{return tools.invoke(name,args);}
+        void guard()throws InterruptedException{Engine.this.guard();}
+        void record(String msg){Engine.this.record(msg);}
+        void state(String msg){Engine.this.state(msg);}
+        void save(String data){store.checkpoint(job.id,data);}
+        boolean share(String name,String value)throws Exception{
+            try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
+            catch(Cloud.Issue denied){return false;}
+        }
+    }.run(s);
  }
  if(raw.startsWith("/plan\n"))return executePlan(raw);
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/tree • /grep текст • /read путь • /write путь и текст с новой строки • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/apps • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return "Android "+Build.VERSION.RELEASE+" • "+(prefs.contains("tree")?"папка выбрана":"папка не выбрана");
  String name=op.substring(1);
- if(remote&&name.matches("js|run|photos"))throw new Cloud.Issue("Запусти локально в Studio.");
  return tools.invoke(name,tools.parse(name,arg));
  }
  String executePlan(String raw)throws Exception{
@@ -144,7 +141,7 @@ public class Engine extends Service {
     return "План завершён • "+result;
  }
  synchronized boolean start(String s,boolean tg){
-    if(off||s.length()>150000)return false;
+    if(off||s.length()>150000||s.isEmpty())return false;
     long id=store.add(s,tg?connection:"",prefs);
     log("В очереди • #"+id);
     pump();
@@ -173,7 +170,7 @@ public class Engine extends Service {
         result=process(j.request);
         guard();
         if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
-    }catch(Cloud.Issue ex){
+    }catch(AgentOrchestrator.Failure ex){
         result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")?"LIMIT":"FAILED";
     }catch(InterruptedException ex){result="Остановлено";status="PAUSED";}
     catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){
@@ -189,8 +186,8 @@ public class Engine extends Service {
     synchronized(this){
         if(off||live!=this)return;
         question="";draft="";permission=false;
-        if(status.equals("COMPLETED"))store.checkpoint(j.id,null);
-        store.status(j.id,status,result.substring(0,Math.min(16000,result.length())));
+        store.complete(j.id,status,result.substring(0,Math.min(16000,result.length())));
+        if(status.equals("NETWORK")&&!remote)ResumeWorker.schedule(this,j.id);
         state("Готов к работе");
         nm.notify(13,notice("#"+j.id+" • "+status,false));
         finishTask();

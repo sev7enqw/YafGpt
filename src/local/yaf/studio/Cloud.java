@@ -15,7 +15,7 @@ class Cloud {
  static String enc(byte[] b){return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
  static byte[] dec(String s){return Base64.getUrlDecoder().decode(s);}
  static String random(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return enc(b);}
- static class Issue extends IOException{Issue(String s){super(s);}}
+ static class Issue extends AgentOrchestrator.Failure{Issue(String s){super(s);}}
  static void need(boolean b)throws Issue{if(!b)throw new Issue("Не прошла проверка ответа или разрешения.");}
  static BufferedReader open(String url,String body,String auth,boolean form)throws Exception{
  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
@@ -96,12 +96,16 @@ class Cloud {
  throw new Issue("Время входа истекло.");
  }}
  static JSONArray turn(SharedPreferences prefs,String model,JSONArray history,JSONArray tools)throws Exception{
+ return infer(prefs,model,history,tools,AgentOrchestrator.instructions());
+ }
+ static JSONArray infer(SharedPreferences prefs,String model,JSONArray history,JSONArray tools,String instructions)throws Exception{
  String key=Credentials.access(prefs);
  JSONObject catalog=json(API+"/models",null,key,false);
  JSONArray models=catalog.has("data")?catalog.getJSONArray("data"):catalog.getJSONArray("models");
  boolean found=false;for(int i=0;i<models.length();i++){JSONObject m=models.getJSONObject(i);if(model.equals(m.optString("id"))||model.equals(m.optString("slug"))&&"list".equals(m.optString("visibility")))found=true;}
  if(!found)throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
- JSONObject body=Requests.body(model,history,AgentOrchestrator.instructions()).put("tools",tools);
+ JSONObject body=Requests.body(model,history,instructions);
+ if(tools!=null)body.put("tools",tools);
  try(BufferedReader r=open(API+"/responses",body.toString(),key,false)){
  String line;StringBuilder text=new StringBuilder();
  while((line=r.readLine())!=null){
