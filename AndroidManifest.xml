@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.yaf.studio" android:versionCode="12" android:versionName="0.11-recovery">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.yaf.studio" android:versionCode="13" android:versionName="0.12-dev">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -13,6 +13,7 @@
   <activity android:name=".Desk" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
+  <service android:name=".Sandbox" android:exported="false" android:isolatedProcess="true" android:process=":isolated"/>
   <service android:name=".Engine" android:exported="false" android:foregroundServiceType="dataSync|mediaProcessing"/>
  </application>
 </manifest>

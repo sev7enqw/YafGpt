@@ -1,1 +1,6 @@
 out/
+.gradle/
+build/
+local.properties
+*.jks
+*.p12

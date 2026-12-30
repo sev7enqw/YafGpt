@@ -18,7 +18,23 @@ class Files {
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
- String run(String op,String arg)throws Exception{
+ String unpack(Workspace w,String archive,String folder)throws Exception{
+    Uri src=scan("/unpack").get(archive);
+    if(src==null)throw new Cloud.Issue("Архив не найден.");
+    try(InputStream in=cr.openInputStream(src)){w.unpack(in,folder);}
+    return "Извлечено в "+folder;
+ }
+ String movie(String paths,String title,String captions)throws Exception{
+    Map<String,Uri> docs=scan("/movie");
+    List<Uri> uris=new ArrayList<>();
+    for(String name:paths.split("\\|",-1)){
+        Uri u=docs.get(name.trim());
+        if(u==null)throw new Cloud.Issue("Нет клипа "+name);
+        uris.add(u);
+    }
+    return Movie.render(e,uris,title,captions);
+ }
+ TreeMap<String,Uri> scan(String op)throws Exception{
  TreeMap<String,Uri> docs=new TreeMap<>();HashSet<String> duplicates=new HashSet<>();
  if(!op.equals("/note")){
  Map<String,String> folders=new LinkedHashMap<>();
@@ -43,6 +59,11 @@ class Files {
  }
  if(docs.put(name,DocumentsContract.buildDocumentUriUsingTree(tree,c.getString(0)))!=null)duplicates.add(name);
  }}}}
+ for(String duplicate:duplicates)docs.remove(duplicate);
+ return docs;
+ }
+ String run(String op,String arg)throws Exception{
+ TreeMap<String,Uri> docs=scan(op);
  boolean video=op.matches("/(join|mute)");
  if(op.equals("/list")||op.equals("/find")){
  StringBuilder result=new StringBuilder();int count=0;
@@ -52,10 +73,10 @@ class Files {
  String[] names=op.equals("/note")?new String[0]:!op.matches("/(join|zip)")?new String[]{arg}:arg.split("\\|",-1);
  if(previous!=null){
     docs.put("$prev",previous);
-    duplicates.remove("$prev");
+
  }
  Set<Uri> used=new HashSet<>();
- for(int i=0;i<names.length;i++){String n=names[i]=names[i].trim();if(!docs.containsKey(n)||duplicates.contains(n)||!used.add(docs.get(n)))throw new Cloud.Issue("Имя отсутствует или неоднозначно. Проверь /list.");}
+ for(int i=0;i<names.length;i++){String n=names[i]=names[i].trim();if(!docs.containsKey(n)||!used.add(docs.get(n)))throw new Cloud.Issue("Имя отсутствует или неоднозначно. Проверь /list.");}
  String stem="Yaf-"+UUID.randomUUID().toString().substring(0,8);
  String title=video?stem+".mp4":op.equals("/jpg")?stem+".jpg":op.equals("/zip")?stem+".zip":op.equals("/note")?stem+".txt":stem+"-"+arg.substring(arg.lastIndexOf("/")+1);
  String mime=video?"video/mp4":op.equals("/jpg")?"image/jpeg":op.equals("/zip")?"application/zip":op.equals("/note")?"text/plain":cr.getType(docs.get(arg));
@@ -84,6 +105,7 @@ class Files {
     throw new Cloud.Issue("Записанные данные не совпадают с исходными.");
  e.guard();
  e.record("SHA-256 • "+String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,hash)));
+ Artifacts.remember(e,out,mime);
  previous=out;
  previousName=title;
  return "Создан и открыт для проверки • "+title;

@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 import org.json.*;
 class Cloud {
  static final String AUTH="https://auth.openai.com", API="https://api.openai.com/v1";
- static volatile String token="",bot="";
+ static volatile String bot="";
  static String enc(byte[] b){return Base64.getUrlEncoder().withoutPadding().encodeToString(b);}
  static byte[] dec(String s){return Base64.getUrlDecoder().decode(s);}
  static String random(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return enc(b);}
@@ -91,28 +91,28 @@ class Cloud {
  JSONObject data=json(AUTH+"/api/accounts/oauth/token",form,null,true);
  String sub=verify(data.getString("id_token"),client,nonce);
  need(sub.equals(p.getString("sub",sub))&&Arrays.asList(data.getString("scope").split(" ")).contains("chatgpt.tokens.use.direct"));
- ctx.guard();p.edit().putString("client",client).putString("sub",sub).apply();token=data.getString("access_token");return;
+ ctx.guard();Credentials.save(p,data,client,sub);return;
  }
  throw new Issue("Время входа истекло.");
  }}
- static String ask(String prompt,String model)throws Exception{
- String key=token;if(key.isEmpty())throw new Issue("Сначала войди через ChatGPT.");
+ static JSONArray turn(SharedPreferences prefs,String model,JSONArray history,JSONArray tools)throws Exception{
+ String key=Credentials.access(prefs);
  JSONObject catalog=json(API+"/models",null,key,false);
  JSONArray models=catalog.has("data")?catalog.getJSONArray("data"):catalog.getJSONArray("models");
  boolean found=false;for(int i=0;i<models.length();i++){JSONObject m=models.getJSONObject(i);if(model.equals(m.optString("id"))||model.equals(m.optString("slug"))&&"list".equals(m.optString("visibility")))found=true;}
  if(!found)throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
- JSONObject body=Requests.body(model,prompt,"Ты помощник Android. Ответь по-русски. Если нужна информация, начни с ASK и пробела. Для цепочки из 2–6 операций записи верни /plan на первой строке и по команде на последующих строках без Markdown. Для ссылки на файл предыдущего шага используй $prev. Для одной операции выдай команду: /list для имён файлов, /find фрагмент для поиска имён, /copy точное имя, /jpg имя для сжатия изображения, /mute имя для видео без звука, /zip имя1|имя2, /note текст для создания заметки, /status. Для явного открытия приложения выдай /open Название. Для галереи выдай /open Галерея. Открытие видно на экране и подтверждается пользователем. Для объединения совместимых видео без звука команда /join имя1|имя2. Не выдавай /screen как автоматическую команду. Ты не получаешь содержимое экрана, не придумывай имена. Не утверждай, что действие выполнено. Если недоступно, объясни.");
+ JSONObject body=Requests.body(model,history,AgentOrchestrator.instructions()).put("tools",tools);
  try(BufferedReader r=open(API+"/responses",body.toString(),key,false)){
  String line;StringBuilder text=new StringBuilder();
  while((line=r.readLine())!=null){
  if(Thread.interrupted())throw new InterruptedException();
  if(!line.startsWith("data:")||line.contains("[DONE]")&&line.length()<16)continue;
  JSONObject e=new JSONObject(line.substring(5).trim());String type=e.optString("type");
- if(type.equals("response.output_text.delta"))text.append(e.optString("delta"));
+ if(line.length()>2000000)throw new Issue("Слишком большой ответ.");
  if(type.equals("response.completed")){
  JSONObject res=e.getJSONObject("response");String actual=res.getString("model");need(model.equals(actual)||actual.startsWith(model+"-20"));
- if(text.length()==0){JSONArray rows=res.getJSONArray("output");for(int i=0;i<rows.length();i++){JSONArray a=rows.getJSONObject(i).optJSONArray("content");if(a!=null)for(int j=0;j<a.length();j++)if("output_text".equals(a.getJSONObject(j).optString("type")))text.append(a.getJSONObject(j).optString("text"));}}
- need(text.length()>0);return text.toString().trim();}
+ need("completed".equals(res.getString("status")));
+ return res.getJSONArray("output");}
  if(type.matches("response.failed|error|response.incomplete"))throw new Issue("Запрос ИИ • "+type+Requests.problem(e));
  }}
  throw new Issue("Поток прервался до завершения.");

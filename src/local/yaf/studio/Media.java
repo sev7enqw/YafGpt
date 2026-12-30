@@ -96,13 +96,14 @@ final class Media {
         }finally{mux.release();}
     }
 
-    static void verify(String path,long expected)throws Exception{
+    static void verify(String path,long expected)throws Exception{verify(path,expected,Boolean.FALSE);}
+    static void verify(String path,long expected,Boolean audio)throws Exception{
         MediaMetadataRetriever r=new MediaMetadataRetriever();
         try{
             r.setDataSource(path);
             long ms=Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
             if(ms<=0 || Math.abs(ms-expected/1000)>250 ||
-                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)!=null)throw new IOException();
+                audio!=null && audio!=(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)!=null))throw new IOException();
             Bitmap frame=r.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,160,90);
             if(frame==null)throw new IOException();
             frame.recycle();

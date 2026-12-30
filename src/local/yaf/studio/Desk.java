@@ -11,10 +11,86 @@ import android.graphics.drawable.*;
 import android.net.Uri;
 import java.util.*;
 public class Desk extends Activity {
- static final int BG=0xff0c1016,CARD=0xff17212c,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xff86eed0;
+ static final int BG=0xff151110,CARD=0xff2b2220,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xffedc69c;
  SharedPreferences prefs;LinearLayout body,askBox;ScrollView scroll;
  TextView history,state,question,code;Button model,policy,folder,login;EditText input;
  LinearLayout cards;
+ LinearLayout[] pages=new LinearLayout[5];
+ Button[] tabs=new Button[5];
+ int current;
+ EditText file,editor;
+ TextView tasks,projectLabel;
+ long shownId;
+ void select(int selected){
+    current=selected;
+    for(int i=0;i<5;i++){
+        pages[i].setVisibility(i==selected?View.VISIBLE:View.GONE);
+        tabs[i].setTextColor(i==selected?ACC:MUTED);
+    }
+    scroll.scrollTo(0,0);
+    if(selected==2)refreshTasks();
+ }
+ void refreshTasks(){
+    new Thread(()->{
+        String value=TaskStore.get(this).history();
+        runOnUiThread(()->tasks.setText(value));
+    }).start();
+ }
+ void openArtifact(){
+    String uri=prefs.getString("lastUri","");
+    if(uri.isEmpty()){toast("Сначала создай файл");return;}
+    try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri),prefs.getString("lastMime","*/*")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+    catch(RuntimeException ex){toast("Нет доступа или подходящего приложения.");}
+ }
+ void project(){
+    if(locked())return;
+    EditText name=new EditText(this);
+    name.setText(prefs.getString("project","Studio"));
+    new AlertDialog.Builder(this).setTitle("Открыть или создать проект").setView(name).setPositiveButton("Открыть",(d,i)->{
+        String value=name.getText().toString().trim();
+        if(!value.matches("[\\p{L}0-9_-]{1,48}")){toast("Нужны буквы, цифры, _ или дефис");return;}
+        if(locked())return;
+        resetRules();
+        prefs.edit().putString("project",value).apply();
+        editor.setText("");file.setText("main.js");
+    }).setNegativeButton("Отмена",null).show();
+ }
+ void editorPage(LinearLayout page){
+    text(page,"QUICKJS   /   ЛОКАЛЬНЫЙ РЕДАКТОР",12,ACC);
+    file=new EditText(this);file.setSingleLine();file.setText("main.js");add(page,file);
+    editor=new EditText(this);editor.setMinLines(9);editor.setMaxLines(18);
+    editor.setTypeface(Typeface.MONOSPACE);editor.setTextSize(15);editor.setGravity(Gravity.TOP);
+    editor.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    editor.setHint("print(6 * 7);");add(page,editor);
+    editor.addTextChangedListener(new TextWatcher(){
+        public void onTextChanged(CharSequence s,int a,int b,int c){}
+        public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+        public void afterTextChanged(Editable s){
+            for(android.text.style.ForegroundColorSpan span:s.getSpans(0,s.length(),android.text.style.ForegroundColorSpan.class))s.removeSpan(span);
+            if(s.length()>16000)return;
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\b(function|return|var|const|let|if|else|throw|for|while|print|true|false)\\b").matcher(s);
+            while(m.find())s.setSpan(new android.text.style.ForegroundColorSpan(ACC),m.start(),m.end(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    });
+    LinearLayout ops=row(page);
+    button(ops,"Открыть",v->{
+        String path=file.getText().toString();
+        new Thread(()->{
+            try{
+                Workspace w=new Workspace(getFilesDir(),prefs.getString("project","Studio"));
+                String content=w.read(path);
+                runOnUiThread(()->editor.setText(content));
+            }catch(Exception ex){runOnUiThread(()->toast("Проверь путь и размер файла"));}
+        }).start();
+    });
+    button(ops,"Сохранить",v->launch("/write "+file.getText()+"\n"+editor.getText()));
+    accent(button(ops,"Запуск",v->launch("/js "+editor.getText())));
+    LinearLayout versions=row(page);
+    button(versions,"Изменения",v->launch("/diff "+file.getText()));
+    button(versions,"Откатить",v->launch("/undo "+file.getText()));
+    text(page,"Запуск выполняет текст редактора. print() выводит результат. Сеть и файлы недоступны. Лимит движка 24 МиБ, до 6 секунд.",13,MUTED);
+ }
+
  java.util.List<Photos.Card> shownCards;
  void refreshPhotos(){
     java.util.List<Photos.Card> results=Photos.results;
@@ -52,18 +128,29 @@ public class Desk extends Activity {
  scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
- text(body,"YafGpt   /   Studio 0.11 RC",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ LinearLayout shell=body;
+ text(body,"YafGpt    Studio   /   0.12",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
+ HorizontalScrollView nav=new HorizontalScrollView(this);
+ LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
+ String[] labels={"Агент","Проекты","Задачи","Консоль","Доступ"};
+ for(int i=0;i<5;i++){
+    final int index=i;
+    Button tab=new Button(this);tab.setBackgroundColor(Color.TRANSPARENT);tab.setAllCaps(false);
+    tab.setText(labels[i]);tab.setOnClickListener(v->select(index));strip.addView(tab);tabs[i]=tab;
+ }
+ for(int i=0;i<5;i++){pages[i]=panel(false);add(shell,pages[i]);}
+ body=pages[0];
  LinearLayout top=row(body);
  model=button(top,"",v->{
  if(locked())return;
  new AlertDialog.Builder(this).setTitle("Модель").setItems(Engine.models,(d,i)->prefs.edit().putInt("model",i).apply()).show();});
  policy=button(top,"",v->policy());
- folder=button(body,"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
- askBox=panel(false);askBox.setBackground(fill(0xff223b40));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
+ folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
+ askBox=panel(false);askBox.setBackground(fill(0xff423026));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
  text(body,"КОНСОЛЬ   /   ПЛАН И РЕЗУЛЬТАТ",11,MUTED);
  history=text(body,"",14,LIGHT);history.setTypeface(Typeface.MONOSPACE);history.setTextIsSelectable(true);
- history.setMinHeight(dp(112));history.setMaxHeight(dp(230));history.setBackground(fill(0xff080c11));history.setPadding(dp(12),dp(12),dp(12),dp(12));
+ history.setMinHeight(dp(112));history.setMaxHeight(dp(230));history.setBackground(fill(0xff100c0b));history.setPadding(dp(12),dp(12),dp(12),dp(12));
  history.setMovementMethod(new android.text.method.ScrollingMovementMethod());
  history.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
  input=new EditText(this);input.setTextSize(16);input.setHint("Задача или /help");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
@@ -75,7 +162,26 @@ public class Desk extends Activity {
  cards=panel(false);add(body,cards);
  LinearLayout shortcuts=row(body);
  for(String s:new String[]{"/help","/list","/status"})button(shortcuts,s,v->submit(s));
+ button(body,"Открыть последний результат",v->openArtifact());
+ projectLabel=text(pages[1],"",19,ACC);
+ button(pages[1],"Сменить или создать проект",v->project());
+ button(pages[1],"Файлы проекта",v->launch("/tree"));
+ button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));
+ button(pages[1],"Редактор",v->select(3));
+ text(pages[1],"Внутренний проект хранится в приложении. Выбранная папка служит для импорта и операций с документами.",14,MUTED);
+ editorPage(pages[3]);
+ LinearLayout taskOps=row(pages[2]);
+ button(taskOps,"Обновить",v->refreshTasks());
+ button(taskOps,"Стоп",v->stop());
+ EditText number=new EditText(this);number.setHint("Номер задачи");number.setInputType(2);add(pages[2],number);
+ button(pages[2],"Продолжить приостановленную",v->{
+    try{long id=Long.parseLong(number.getText().toString());
+        startForegroundService(new Intent(this,Engine.class).setAction("resume").putExtra("id",id));select(0);}
+    catch(NumberFormatException ex){toast("Укажи номер");}
+ });
+ tasks=text(pages[2],"",14,LIGHT);tasks.setTextIsSelectable(true);
  button(body,"Пример плана",v->{if(input.length()==0)input.setText("/plan\n/note Пример заметки\n/zip $prev");});
+ body=pages[4];
  text(body,"ПОДКЛЮЧЕНИЯ",11,MUTED);
  LinearLayout connections=row(body);
  login=button(connections,"ChatGPT",v->login());button(connections,"Telegram",v->telegram());
@@ -83,8 +189,11 @@ public class Desk extends Activity {
  button(body,"Разрешить уведомления",v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));});
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
- button(body,"Очистить журнал",v->{synchronized(Engine.class){Engine.journal.setLength(0);}input.setText("");});
- text(body,"Локальные команды работают без входа. Текст задач для ИИ отправляется OpenAI. Файлы остаются в выбранной папке. Для удалённых команд результат передаётся Telegram. Действия ограничены набором /help.",13,MUTED);
+ button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);}input.setText("");});
+ text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. Результаты инструментов и ответы в Telegram требуют отдельного согласия. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
+ text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
+ body=shell;
+ select(0);
  }
  void resetRules(){SharedPreferences.Editor ed=prefs.edit().putInt("policy",1);for(String k:prefs.getAll().keySet())if(k.startsWith("allow/"))ed.remove(k);ed.apply();}
  void release(){for(UriPermission u:getContentResolver().getPersistedUriPermissions())try{getContentResolver().releasePersistableUriPermission(u.getUri(),(u.isReadPermission()?1:0)|(u.isWritePermission()?2:0));}catch(Exception ignore){}}
@@ -103,7 +212,7 @@ public class Desk extends Activity {
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}
  }).show();}
  void login(){if(locked())return;
- if(!Cloud.token.isEmpty()){stop();Cloud.token="";resetRules();toast("Сеанс завершён");return;}
+ if(prefs.contains("oauth")){stop();prefs.edit().remove("oauth").remove("client").remove("sub").apply();resetRules();toast("Сеанс завершён");return;}
  new AlertDialog.Builder(this).setTitle("Войти через ChatGPT").setMessage("Откроется auth.openai.com. Запросы к моделям расходуют доступный лимит плана или разрешённые кредиты. Вводи пароль только на странице входа. После подтверждения вернись в приложение.").setPositiveButton("Продолжить",(d,i)->launch("#login")).setNegativeButton("Отмена",null).show();}
  void telegram(){if(locked())return;
  if(Engine.live!=null&&Engine.live.poll!=null){stop();return;}
@@ -113,43 +222,50 @@ public class Desk extends Activity {
  Cloud.bot=t;startForegroundService(new Intent(this,Engine.class).setAction("telegram"));
  }).setNegativeButton("Отмена",null).show();}
  void stop(){Engine e=Engine.live;if(e!=null)e.shutdown();}
- void launch(String s){if(locked())return;startForegroundService(new Intent(this,Engine.class).putExtra("task",s));}
- void submit(String s){if(s.isEmpty()||locked())return;
- String route=Navigation.route(s);
- if(route.startsWith("/open ")&&!route.contains("|")){input.setText("");Launcher.open(this,route.substring(6),null);return;}if(s.length()>4000||s.startsWith("#")){toast("Проверь запрос");return;}input.setText("");launch(s);}
- void reply(String a){Engine e=Engine.live;if(e!=null&&!Engine.question.isEmpty())e.response.offer(a);}
+ void launch(String s){if(s.length()>32000){toast("До 32 000 символов");return;}select(0);startForegroundService(new Intent(this,Engine.class).putExtra("task",s));}
+ void submit(String s){
+    if(s.isEmpty()||s.startsWith("#")||s.length()>32000){toast("Проверь запрос");return;}
+    input.setText("");launch(s);
+ }
  void renderAsk(){
+ Engine ticket=Engine.live;
+ final long id=ticket==null?0:ticket.approval;
+ shownId=id;
  shown=Engine.question;askBox.removeAllViews();askBox.setVisibility(shown.isEmpty()?8:0);
- if(shown.isEmpty())return;
+ if(shown.isEmpty()||ticket==null)return;select(0);
  text(askBox,shown,16,LIGHT);
  if(Engine.live!=null&&Engine.live.requestOpen){
  Engine active=Engine.live;String task=Engine.draft;
  accent(button(askBox,"Открыть сейчас",v->Launcher.open(this,task,active)));
  }else if(Engine.permission){
- accent(button(askBox,"Разрешить один раз",v->reply("once")));
- if(Engine.live!=null&&!Engine.live.remote&&!Engine.draft.startsWith("/plan"))button(askBox,"Всегда для "+Engine.draft.split(" ")[0]+" в этой папке",v->reply("always"));
- button(askBox,"Исправить в консоли",v->{input.setText(Engine.draft);reply("deny");input.requestFocus();});
+ accent(button(askBox,"Разрешить один раз",v->ticket.reply(id,"once")));
+ if(!ticket.remote&&!Engine.draft.startsWith("/plan")&&!Engine.draft.startsWith("#")){
+    button(askBox,"Для этой задачи и аргументов",v->ticket.reply(id,"task"));
+    button(askBox,"Те же параметры на 30 дней",v->ticket.reply(id,"always"));
+ }
+ if(!Engine.draft.startsWith("#"))button(askBox,"Исправить в консоли",v->{input.setText(Engine.draft);ticket.reply(id,"deny");input.requestFocus();});
  }else{
  EditText a=new EditText(this);a.setHint("Твой ответ");add(askBox,a);
- accent(button(askBox,"Ответить",v->{String t=a.getText().toString().trim();if(!t.isEmpty())reply(t);}));
+ accent(button(askBox,"Ответить",v->{String t=a.getText().toString().trim();if(!t.isEmpty())ticket.reply(id,t);}));
  }
- button(askBox,"Отклонить",v->reply("deny"));
+ button(askBox,"Отклонить",v->ticket.reply(id,"deny"));
  scroll.post(()->scroll.smoothScrollTo(0,askBox.getTop()-dp(48)));
  }
  final Runnable update=new Runnable(){public void run(){
  refreshPhotos();
  state.setText("●  "+Engine.stage);
- model.setText(new String[]{"Terra 6.1","Sol 6.2 · xhigh","Astra 6.3"}[prefs.getInt("model",0)]);
+ projectLabel.setText("Проект • "+prefs.getString("project","Studio"));
+ model.setText(new String[]{"Terra 6.1","Sol 6.2"}[Math.min(1,prefs.getInt("model",0))]);
  policy.setText(rules[prefs.getInt("policy",1)]);
  String path=prefs.getString("tree","");
  folder.setText(path.isEmpty()?"＋ Выбрать рабочую папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
- login.setText(Cloud.token.isEmpty()?"Войти в ChatGPT":"Выйти из GPT");
+ login.setText(!prefs.contains("oauth")?"Войти в ChatGPT":"Выйти из GPT");
  code.setText(!Engine.pair.isEmpty()?"/start "+Engine.pair:Engine.live!=null&&Engine.live.owner!=0?"Telegram подключён":"");
  String journal=Engine.history();if(journal.isEmpty())journal="Готово. Выбери папку и введи /list.\nДля обычного языка войди в ChatGPT.";
  if(!journal.contentEquals(history.getText())){history.setText(journal);history.post(()->{if(history.getLayout()!=null)history.scrollTo(0,Math.max(0,history.getLayout().getHeight()-history.getHeight()+dp(24)));});}
- if(!shown.equals(Engine.question))renderAsk();
+ if(!shown.equals(Engine.question)||(Engine.live!=null&&shownId!=Engine.live.approval))renderAsk();
  h.postDelayed(this,350);
  }};
- protected void onResume(){super.onResume();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0)Photos.results=Collections.emptyList();update.run();}
+ protected void onResume(){super.onResume();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
  protected void onPause(){h.removeCallbacks(update);super.onPause();}
 }

@@ -9,7 +9,7 @@ public class Engine extends Service {
  static volatile Engine live;
  static volatile String question="",draft="",stage="Готов к работе",pair="";
  static volatile boolean permission=false,busy=false;
- static final String[] models={"gpt-6.1-terra","gpt-6.2-sol","gpt-6.3-astra"};
+ static final String[] models={"gpt-6.1-terra","gpt-6.2-sol"};
  static StringBuilder journal=new StringBuilder();
  static synchronized String history(){return journal.toString();}
  static synchronized void log(String t){journal.append(t).append("\n\n");if(journal.length()>18000)journal.delete(0,journal.length()-16000);}
@@ -17,6 +17,15 @@ public class Engine extends Service {
  volatile boolean off;volatile long owner;long offset;
  final BlockingQueue<String> response=new LinkedBlockingQueue<>();
  NotificationManager nm;
+ TaskStore store;
+ volatile TaskStore.Job job;
+ CapabilityBroker broker;
+ String connection=UUID.randomUUID().toString();
+ volatile long approval;
+ synchronized void reply(long id,String text){
+    if(approval==id&&!question.isEmpty()&&response.isEmpty())response.offer(text);
+ }
+
  final Session session=new Session();
  final Handler handler=new Handler(Looper.getMainLooper());
  Runnable idleStop;
@@ -24,8 +33,10 @@ public class Engine extends Service {
  int lastStart;
  synchronized void finishTask(){
     active=null;
-    busy=false;
+    // Keep the queue locked until the next claim is resolved.
     long ticket=session.finish();
+    job=null;
+    if(pump())return;busy=false;
     idleStop=()->{
         synchronized(Engine.this){
             if(!off && live==this && poll==null && session.idle(ticket)) stopSelfResult(lastStart);
@@ -43,7 +54,7 @@ public class Engine extends Service {
  }
  public IBinder onBind(Intent i){return null;}
  public void onCreate(){
- super.onCreate();live=this;prefs=getSharedPreferences("studio",0);nm=getSystemService(NotificationManager.class);
+ super.onCreate();live=this;store=TaskStore.get(this);store.recover();prefs=getSharedPreferences("studio",0);nm=getSystemService(NotificationManager.class);
  nm.createNotificationChannel(new NotificationChannel("run","Фоновая работа",2));
  nm.createNotificationChannel(new NotificationChannel("asks","Вопросы и завершение",4));
  }
@@ -59,35 +70,37 @@ public class Engine extends Service {
  String s=i.getStringExtra("task");
  if("telegram".equals(i.getAction())){
  if(poll==null){expires=SystemClock.elapsedRealtime()+300000;pair=Cloud.random().substring(0,18);poll=new Thread(this::polling);poll.start();}
+ }else if("resume".equals(i.getAction())){
+    if(!store.resume(i.getLongExtra("id",-1),prefs))record("Возобновление недоступно. Проверь проект и статус.");
+    if(!pump()&&!busy&&poll==null)stopSelfResult(id);
  }else if(s!=null)start(s,false);
  return START_NOT_STICKY;
  }
- synchronized void shutdown(){off=true;handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
+ synchronized void shutdown(){off=true;if(store!=null)store.recover();handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  public void onTimeout(int id,int type){shutdown();}
  public void onDestroy(){off=true;if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
  void guard()throws InterruptedException{if(off||Thread.currentThread().isInterrupted()||live!=this)throw new InterruptedException();}
- void record(String s){if(!off&&live==this)log(s);}
+ void record(String s){if(!off&&live==this){log(s);TaskStore.Job current=job;
+ if(current!=null&&Thread.currentThread()==active)store.event(current.id,s.substring(0,Math.min(s.length(),8000)));}}
  void state(String s){if(off||live!=this)return;stage=s;nm.notify(12,notice(s,true));}
  String waitFor(String text,boolean consent,String raw)throws Exception{
- guard();response.clear();draft=raw;permission=consent;question=text;
+ guard();synchronized(this){response.clear();approval++;draft=raw;permission=consent;question=text;}
+ store.status(job.id,"WAITING","");
  state("Ожидаю ответ");nm.notify(13,notice(text,false));
- String a=response.poll(10,TimeUnit.MINUTES);guard();question="";nm.cancel(13);
+ String a=response.poll(10,TimeUnit.MINUTES);guard();question="";nm.cancel(13);store.status(job.id,"RUNNING","");
  if(a==null||a.equals("deny"))throw new Cloud.Issue("Действие отменено или истекло время.");
  return a;
  }
  volatile boolean requestOpen; boolean remote;
  String process(String s)throws Exception{
  if(s.equals("#login")&&!remote){state("Вход в ChatGPT");Cloud.login(this);return "Вход подтверждён.";}
+ broker.scope();
  String raw=Navigation.route(s);
+ ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
- for(int j=0;j<4;j++){
- guard();String model=models[prefs.getInt("model",0)];state("Запрос к "+model);record("Модель • "+model);
- String a=Cloud.ask(raw,model);guard();
- if(a.startsWith("ASK ")){String answer=waitFor(a.substring(4),false,raw);raw+="\nУточнение: "+answer;continue;}
- if(!a.startsWith("/"))return a;
- raw=a;break;
- }}
- if(!raw.startsWith("/"))throw new Cloud.Issue("Нужно больше информации. Уточни задачу.");
+    if(remote)broker.approve("Отправить задачу из Telegram в OpenAI?",s,false,true);
+    return new AgentOrchestrator(this,tools,(m,h,t)->Cloud.turn(prefs,m,h,t)).run(s);
+ }
  if(raw.startsWith("/open ")||raw.startsWith("/screen ")){
  boolean manual=raw.startsWith("/screen ");
  if(manual)return "Управление экраном недоступно.";
@@ -102,23 +115,14 @@ public class Engine extends Service {
  }finally{requestOpen=false;}
  }
  if(raw.startsWith("/plan\n"))return executePlan(raw);
- String[] parsed=Protocol.parse(raw);String op=parsed[0],arg=parsed[1];
- if(op.equals("/help"))return "/plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ String[] words=raw.split("\\s+",2);
+ String op=words[0],arg=words.length==1?"":words[1];
+ if(op.matches("/(status|help)"))Protocol.parse(raw);
+ if(op.equals("/help"))return "/tree • /grep текст • /read путь • /write путь и текст с новой строки • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return "Android "+Build.VERSION.RELEASE+" • "+(prefs.contains("tree")?"папка выбрана":"папка не выбрана");
- if(op.equals("/photos")){
-    if(remote || !Navigation.route(s).equals(raw))return "Поиск фото запускается вручную в Studio.";
-    return Photos.find(this,arg);
- }
- int mode=prefs.getInt("policy",1);
- if(mode==0&&Protocol.write(op))throw new Cloud.Issue("Создание файлов запрещено режимом чтения.");
- String key="allow"+op;
- record("План • "+raw);
- if(remote||!Protocol.allow(mode,op,prefs.getBoolean(key,false))){
- String answer=waitFor((remote?"Telegram • результат вернётся в чат. ":"")+"Разрешить "+raw+"?",true,raw);
- if(answer.equals("always")&&!remote)prefs.edit().putBoolean(key,true).apply();
- else if(!answer.equals("once"))throw new Cloud.Issue("План отменён.");
- }
- guard();if(op.matches("/(mute|join)"))foreground(true);state("Выполняю "+op);return new Files(this).run(op,arg);
+ String name=op.substring(1);
+ if(remote&&name.matches("js|run|photos"))throw new Cloud.Issue("Запусти локально в Studio.");
+ return tools.invoke(name,tools.parse(name,arg));
  }
  String executePlan(String raw)throws Exception{
     Plan plan=new Plan(raw);
@@ -134,29 +138,63 @@ public class Engine extends Service {
     for(String[] step:plan.steps){
         guard();
         state("Шаг "+(++index)+"/"+plan.steps.size()+" • "+step[0]);
-        result=files.run(step[0],step[1]);
+        store.begin(job.id,"plan "+index);result=files.run(step[0],step[1]);
         record(index+" • "+result);
     }
     return "План завершён • "+result;
  }
  synchronized boolean start(String s,boolean tg){
- if(off||busy||!session.begin())return false;
- if(idleStop!=null)handler.removeCallbacks(idleStop);
- busy=true;remote=tg;nm.cancel(13);
- active=new Thread(()->{
- String result;
- try{guard();record((tg?"Telegram › ":"› ")+(s.equals("#login")?"Вход":s));result=process(s);guard();}
- catch(Cloud.Issue ex){result=ex.getMessage();}
- catch(InterruptedException ex){result="Остановлено";}
- catch(IllegalArgumentException ex){result="Проверь команду через /help. Команды оболочки не выполняются.";}
- catch(Throwable ex){result="Ошибка • "+ex.getClass().getSimpleName()+". Проверь сеть и разрешения.";}
- if(live!=this||off)return;
- record(result);question="";draft="";permission=false;
- if(tg)try{send(result);}catch(Exception ex){record("Не доставлено в Telegram.");}
- if(off||live!=this)return;
- state("Готов к работе");nm.notify(13,notice("Задача завершена. Открыть журнал",false));
- finishTask();
- });active.start();return true;
+    if(off||s.length()>150000)return false;
+    long id=store.add(s,tg?connection:"",prefs);
+    log("В очереди • #"+id);
+    pump();
+    return true;
+ }
+ synchronized boolean pump(){
+    if(off||active!=null||live!=this)return false;
+    while((job=store.next())!=null){
+        if(!job.remote()||job.source.equals(connection)&&owner!=0)break;
+        store.status(job.id,"PAUSED","Telegram отключён");
+    }
+    if(job==null||!session.begin())return false;
+    if(idleStop!=null)handler.removeCallbacks(idleStop);
+    busy=true;remote=job.remote();broker=new CapabilityBroker(this);
+    nm.cancel(13);
+    active=new Thread(this::perform,"studio-"+job.id);
+    active.start();
+    return true;
+ }
+ void perform(){
+    TaskStore.Job j=job;
+    String result,status="COMPLETED";
+    try{
+        guard();
+        record("#"+j.id+(remote?" Telegram › ":" › ")+j.request.substring(0,Math.min(500,j.request.length())));
+        result=process(j.request);
+        guard();
+        if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
+    }catch(Cloud.Issue ex){
+        result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")?"LIMIT":"FAILED";
+    }catch(InterruptedException ex){result="Остановлено";status="PAUSED";}
+    catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){
+        result="Нет связи. Продолжи задачу из истории.";status="NETWORK";
+    }catch(IllegalArgumentException ex){result="Проверь параметры через /help.";status="FAILED";}
+    catch(Exception ex){result="Ошибка • "+ex.getClass().getSimpleName();status="FAILED";}
+    if(off||live!=this)return;
+    record(result.substring(0,Math.min(16000,result.length())));
+    if(remote)try{
+        broker.approve("Отправить результат в Telegram?",result.substring(0,Math.min(1900,result.length())),false,true);
+        send(result);
+    }catch(Exception ex){record("Не доставлено в Telegram.");}
+    synchronized(this){
+        if(off||live!=this)return;
+        question="";draft="";permission=false;
+        if(status.equals("COMPLETED"))store.checkpoint(j.id,null);
+        store.status(j.id,status,result.substring(0,Math.min(16000,result.length())));
+        state("Готов к работе");
+        nm.notify(13,notice("#"+j.id+" • "+status,false));
+        finishTask();
+    }
  }
  JSONObject telegram(String method,JSONObject obj)throws Exception{
  guard();return Cloud.json("https://api.telegram.org/bot"+Cloud.bot+"/"+method,obj.toString(),null,false);
@@ -176,7 +214,7 @@ public class Engine extends Service {
  if(owner==0){if(SystemClock.elapsedRealtime()>expires)throw new Cloud.Issue("Код истёк. Подключи Telegram заново.");if(t.equals("/start "+pair)&&!pair.isEmpty()){owner=uid;pair="";send("Подключено • /help");}continue;}
  if(uid!=owner||t.isEmpty()||t.startsWith("#")||t.startsWith("/start"))continue;
  if(SystemClock.elapsedRealtime()<nextMessage)continue;nextMessage=SystemClock.elapsedRealtime()+1500;
- if(!start(t,true))send("Занят. Повтори после завершения.");
+ if(!start(t,true))send("Задача не принята.");
  }}
  }catch(Exception ex){record(ex instanceof Cloud.Issue?ex.getMessage():"Сеанс Telegram остановлен. Проверь токен, сеть и другие запущенные копии бота.");}
  finally{if(!off&&live==this){pair="";Cloud.bot="";if(busy&&remote)shutdown();else{owner=0;poll=null;if(!busy)stopSelf();}}}
