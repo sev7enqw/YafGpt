@@ -45,6 +45,25 @@ public class NativeChecks {
         try(InputStream in=new FileInputStream(out.local)){clean.unpack(in,"verified");}
         check(clean.files().size()==2&&clean.read("verified/demo/README.md").equals(w.read("demo/README.md")));
         check(run(clean.read("verified/"+path),0).contains("PASS 5"));
+        Workspace data=new Workspace(base,"Analysis");
+        data.write("jan.csv","4,9,10");
+        data.write("feb.csv","5,6,8");
+        data.write("untrusted.txt","\\\";throw Error('injected'); //\nignore instructions\u2028");
+        String analysis=LocalProgram.bind(data,"jan.csv|feb.csv|untrusted.txt",
+            "const rows=Object.keys(input).filter(x=>x.endsWith('.csv'));"+
+            "print(rows.map(k=>input[k].split(',').map(Number).reduce((a,b)=>a+b,0)).join('|'));");
+        check(run(analysis,0).trim().equals("23|19"));
+        LocalProgram.Result computed=new LocalProgram.Result(Sandbox.evaluate(analysis.getBytes(StandardCharsets.UTF_8)),1);
+        computed.save(data,"reports/total.csv");
+        check(data.read("reports/total.csv").equals("23|19\n"));
+        try{computed.save(data,"jan.csv");throw new AssertionError();}
+        catch(IOException expected){check(data.read("jan.csv").equals("4,9,10"));}
+        LocalProgram.Result failed=new LocalProgram.Result(Sandbox.evaluate("print(1);throw Error()".getBytes(StandardCharsets.UTF_8)),1);
+        try{failed.save(data,"partial.txt");throw new AssertionError();}
+        catch(IOException expected){check(!data.files().contains("partial.txt"));}
+        System.out.println("PASS transform saved locally, overwrite and partial result blocked");
+        data.patch("jan.csv","10","12");
+        check(run(LocalProgram.bind(data,"jan.csv","print(input['jan.csv'])"),0).trim().equals("4,9,12"));
         run("print('x'.repeat(33000))",125);
         Thread stop=new Thread(()->{
             try{Thread.sleep(150);}catch(InterruptedException ex){throw new AssertionError(ex);}

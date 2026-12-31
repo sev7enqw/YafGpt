@@ -40,6 +40,15 @@ final class Workspace {
     }
     String read(String name)throws IOException{return text(safe(root,name));}
 
+    String patch(String name,String before,String after)throws IOException{
+        if(before.isEmpty()||before.equals(after))throw new IOException("empty patch");
+        String text=read(name);
+        int start=text.indexOf(before);
+        if(start<0)throw new IOException("text not found");
+        if(text.indexOf(before,start+1)>=0)throw new IOException("ambiguous patch");
+        return write(name,text.substring(0,start)+after+text.substring(start+before.length()));
+    }
+
     String write(String name,String value)throws IOException{
         Path file=safe(root,name);
         String before=file.toFile().exists()?text(file):null;

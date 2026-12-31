@@ -92,14 +92,31 @@ public class Engine extends Service {
  return a;
  }
  volatile boolean requestOpen; boolean remote;
+ volatile long steeringId;
+ String modelOutcome;
+ AgentOrchestrator.Provider provider(){return (m,h,t)->Cloud.turn(prefs,m,h,t);}
+ synchronized boolean steer(long id,String message){
+    return id>0&&steeringId==id&&!off&&live==this&&store.steer(id,message);
+ }
  String process(String s)throws Exception{
  if(s.equals("#login")&&!remote){state("Вход в ChatGPT");Cloud.login(this);return "Вход подтверждён.";}
  broker.scope();
- String raw=Navigation.route(s);
+ String raw=s.trim();
+ if(!raw.startsWith("/")&&!prefs.contains("oauth")&&job.checkpoint==null)raw=Navigation.route(s);
  ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
     if(remote)broker.approve("Отправить задачу из Telegram в OpenAI?",s,false,true);
-    return new AgentOrchestrator(job.model,job.checkpoint,(m,h,t)->Cloud.turn(prefs,m,h,t)){
+    if(!remote)steeringId=job.id;
+    try{return new AgentOrchestrator(job.model,job.checkpoint,provider()){
+        void outcome(String status){modelOutcome=status;}
+        boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
+            synchronized(Engine.this){
+                guard();
+                if(!remote&&store.merge(job.id,history))return true;
+                if(finishing)steeringId=0;
+                return false;
+            }
+        }
         JSONArray schemas()throws Exception{return tools.schemas();}
         String invoke(String name,JSONObject args)throws Exception{return tools.invoke(name,args);}
         void guard()throws InterruptedException{Engine.this.guard();}
@@ -110,13 +127,13 @@ public class Engine extends Service {
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
         }
-    }.run(s);
+    }.run(s);}finally{steeringId=0;}
  }
  if(raw.startsWith("/plan\n"))return executePlan(raw);
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/apps • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/apps • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return "Android "+Build.VERSION.RELEASE+" • "+(prefs.contains("tree")?"папка выбрана":"папка не выбрана");
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));
@@ -174,12 +191,14 @@ public class Engine extends Service {
  void perform(){
     TaskStore.Job j=job;
     String result,status="COMPLETED";
+    modelOutcome=null;
     try{
         guard();
         record("#"+j.id+(remote?" Telegram › ":" › ")+j.request.substring(0,Math.min(500,j.request.length())));
         result=process(j.request);
         guard();
-        if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
+        if(modelOutcome!=null)status=modelOutcome;
+        else if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
     }catch(AgentOrchestrator.Failure ex){
         result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")||result.startsWith("Лимит модели")?"LIMIT":"FAILED";
     }catch(InterruptedException ex){result="Остановлено";status="PAUSED";}

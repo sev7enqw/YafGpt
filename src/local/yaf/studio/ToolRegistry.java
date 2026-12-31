@@ -11,6 +11,8 @@ final class ToolRegistry {
         e=engine;
         w=new Workspace(e.getFilesDir(),e.job.project);
         add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
+        add("patch","path","before","after");add("analyze","paths","code");
+        add("transform","paths","destination","code");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
         add("unpack","archive","folder");add("pack");add("pdf","path");add("avatar","title");
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
@@ -21,6 +23,10 @@ final class ToolRegistry {
     JSONArray schemas()throws JSONException{
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
+            String tool=t.getKey();
+            if(e.remote&&tool.matches("js|run|analyze|transform|scene|photos"))continue;
+            if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("list|find|copy|jpg|mute|note|join|zip|unpack|movie"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -43,34 +49,62 @@ final class ToolRegistry {
         for(int i=0;i<fields.length;i++)obj.put(fields[i],parts[i]);
         return obj;
     }
+    static boolean mutates(String name){
+        return !name.matches("apps|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+    }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
         for(String key:keys)if(!(a.opt(key) instanceof String))throw new IllegalArgumentException();
         String arg=keys.length==0?"":a.getString(keys[0]);
-        if(e.remote&&name.matches("js|run|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(e.remote&&name.matches("js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
         if(name.equals("open")){
             if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");
             e.store.begin(e.job.id,"Открытие приложения");
             return AppCapabilities.open(e,arg);
         }
         if(name.equals("ask"))return e.waitFor(arg,false,"");
-        boolean write=!name.matches("apps|tree|read|grep|diff|run|js|list|find|scene|photos");
+        boolean write=mutates(name);
         String detail=keys.length==0?"":arg;
         if(keys.length>1)for(int i=1;i<keys.length;i++)detail+="\n"+a.getString(keys[i]);
+        if(name.equals("patch"))detail="Файл • "+arg+"\nНайти единственное совпадение\n"+a.getString("before")+"\nЗаменить на\n"+a.getString("after");
+        if(name.equals("analyze"))detail="Передать содержимое в локальный QuickJS • "+arg+"\n"+a.getString("code");
+        if(name.equals("transform")){
+            String target=a.getString("destination");
+            if(Workspace.safe(w.root,target).toFile().exists())throw new Cloud.Issue("Выбери новое имя файла.");
+            detail="Входные файлы QuickJS • "+arg+"\nНовый файл проекта • "+target+"\n"+a.getString("code");
+        }
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
-        e.broker.approve("/"+name,detail,write,name.matches("apps|js|run|undo|scene|photos|write|pack|movie"));
+        e.broker.approve("/"+name,detail,write,name.matches("apps|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
+        if(name.equals("transform")){
+            LocalProgram.Result output=Sandbox.execute(e,LocalProgram.bind(w,arg,a.getString("code")));
+            e.guard();
+            e.record("QuickJS • exit "+output.code+" • "+output.millis+" мс");
+            if(output.code!=0)throw new Cloud.Issue("QuickJS • exit "+output.code+". Файл не создан.");
+            if(output.text.isEmpty())throw new Cloud.Issue("Нет вывода print(). Файл не создан.");
+            e.store.begin(e.job.id,name+" "+call);
+            return output.save(w,a.getString("destination"));
+        }
         if(write)e.store.begin(e.job.id,name+" "+call);
         switch(name){
             case "apps":return AppCapabilities.discover(e);
             case "tree":return w.search("");
             case "grep":return w.search(arg);
             case "read":return w.read(arg);
+            case "analyze":
+                try{return Sandbox.run(e,LocalProgram.bind(w,arg,a.getString("code")));}
+                catch(java.io.IOException ex){
+                    if(ex instanceof Cloud.Issue)throw ex;
+                    throw new Cloud.Issue("Проверь пути, формат UTF-8 и размер входов вместе со скриптом (128 КиБ).");
+                }
+            case "patch":
+                try{return w.patch(arg,a.getString("before"),a.getString("after"));}
+                catch(java.io.IOException ex){throw new Cloud.Issue("Замена не подтверждена. Перечитай файл и укажи уникальный фрагмент.");}
             case "write":return w.write(arg,a.getString("text"));
             case "diff":return w.diff(arg);
             case "undo":return w.undo(arg);

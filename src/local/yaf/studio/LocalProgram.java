@@ -1,0 +1,55 @@
+package local.yaf.studio;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** Bind only explicitly selected UTF-8 documents as inert strings in QuickJS. */
+final class LocalProgram {
+    static final class Result {
+        final int code;
+        final long millis;
+        final String text;
+        Result(byte[] data,long millis)throws IOException{
+            if(data==null||data.length<1||data.length>32768)throw new IOException("invalid output");
+            code=data[0]&255;
+            this.millis=millis;
+            text=new String(data,1,data.length-1,StandardCharsets.UTF_8);
+        }
+        String report(){
+            return "exit "+code+" • "+millis+" мс"+
+                (code==124?" • время истекло":code==125?" • лимит вывода":"")+"\n"+text;
+        }
+        String save(Workspace workspace,String path)throws IOException{
+            if(code!=0||text.isEmpty())throw new IOException("no valid result");
+            if(Workspace.safe(workspace.root,path).toFile().exists())throw new IOException("exists");
+            return workspace.write(path,text);
+        }
+    }
+    static String literal(String text){
+        StringBuilder out=new StringBuilder("\"");
+        for(int i=0;i<text.length();i++){
+            char ch=text.charAt(i);
+            if(ch=='"'||ch=='\\')out.append('\\').append(ch);
+            else if(ch<32||ch==0x2028||ch==0x2029)out.append("\\u").append(Integer.toHexString(ch+65536).substring(1));
+            else out.append(ch);
+        }
+        return out.append('"').toString();
+    }
+    static String bind(Workspace workspace,String paths,String code)throws IOException{
+        String[] names=paths.split("\\|",-1);
+        if(names.length>8||code.trim().isEmpty())throw new IOException("inputs");
+        Set<String> seen=new HashSet<>();
+        StringBuilder js=new StringBuilder("\"use strict\";const input=Object.create(null);\n");
+        for(String name:names){
+            if(!seen.add(name))throw new IOException("duplicate input");
+            Workspace.check();
+            js.append("input[").append(literal(name)).append("]=")
+                .append(literal(workspace.read(name))).append(";\n");
+            if(js.length()>Workspace.TEXT)throw new IOException("128 KiB");
+        }
+        String program=js.append("Object.freeze(input);\n").append(code).toString();
+        if(program.getBytes(StandardCharsets.UTF_8).length>Workspace.TEXT)throw new IOException("128 KiB");
+        return program;
+    }
+}

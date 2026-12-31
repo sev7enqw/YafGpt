@@ -1,4 +1,4 @@
-# Компоненты 0.12.1-dev
+# Компоненты 0.12.2-dev
 
 - Android SDK 35, minSdk 29. Приложение на Java, AGP 8.8.2, Gradle 8.10.2. Условия распространения собственного кода определяет владелец.
 - Прямые библиотеки AndroidX Media3 Transformer и Effect 1.5.1, WorkManager 2.10.0. Для полного дерева зависимостей выполнить `./gradlew dependencies --configuration releaseRuntimeClasspath`.

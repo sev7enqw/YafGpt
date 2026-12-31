@@ -31,6 +31,9 @@ public final class Sandbox extends Service {
     }
 
     static String run(Context ctx,String script)throws Exception{
+        return execute(ctx,script).report();
+    }
+    static LocalProgram.Result execute(Context ctx,String script)throws Exception{
         byte[] source=script.getBytes(StandardCharsets.UTF_8);
         if(source.length>131072)throw new IllegalArgumentException("128 KiB");
         long start=SystemClock.elapsedRealtime();
@@ -60,10 +63,7 @@ public final class Sandbox extends Service {
         try{
             byte[] data=queue.poll(25,TimeUnit.SECONDS);
             if(data==null||data.length==0)throw new Cloud.Issue("Процесс остановлен или превышен лимит времени.");
-            int code=data[0]&255;
-            return "exit "+code+" • "+(SystemClock.elapsedRealtime()-start)+" мс"+
-                (code==124?" • время истекло":code==125?" • лимит вывода":"")+"\n"+
-                new String(data,1,data.length-1,StandardCharsets.UTF_8);
+            return new LocalProgram.Result(data,SystemClock.elapsedRealtime()-start);
         }finally{
             link.closed=true;
             if(link.service!=null)try{link.service.send(Message.obtain(null,2));}catch(RemoteException ignored){}

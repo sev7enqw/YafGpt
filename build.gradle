@@ -32,7 +32,7 @@ android {
         debug { applicationIdSuffix '.dev' }
         probe {
             initWith debug
-            applicationIdSuffix '.probe'
+            applicationIdSuffix (project.hasProperty('agentLab') ? '.lab' : '.probe')
             matchingFallbacks = ['debug']
         }
     }

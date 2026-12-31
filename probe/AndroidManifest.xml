@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <application>
   <activity android:name="local.yaf.studio.Probe" android:exported="true"/>
-  <provider android:name="local.yaf.studio.Probe$Provider" android:authorities="local.yaf.studio.probe.fixture" android:exported="false"/>
+  <service android:name="local.yaf.studio.Probe$Scripted" android:exported="false" android:foregroundServiceType="dataSync|mediaProcessing"/>
+  <provider android:name="local.yaf.studio.Probe$Provider" android:authorities="${applicationId}.fixture" android:exported="false"/>
  </application>
 </manifest>

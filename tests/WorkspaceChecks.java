@@ -50,6 +50,17 @@ public final class WorkspaceChecks {
         fails(()->w.write("demo/code/a.js","corrupt"));
         Thread.interrupted();
         ok(w.read("demo/code/a.js").equals("1"));
+        w.write("patch.txt","aaa\nunique\nbb");
+        fails(()->w.patch("patch.txt","aa","overlap"));
+        fails(()->w.patch("patch.txt","","bad"));
+        fails(()->w.patch("patch.txt","missing","bad"));
+        w.patch("patch.txt","unique","line1\nline2");
+        ok(w.diff("patch.txt").contains("-unique\n+line1\n+line2"));
+        w.undo("patch.txt");
+        ok(w.read("patch.txt").equals("aaa\nunique\nbb"));
+        fails(()->LocalProgram.bind(w,"../../bad","print(1)"));
+        fails(()->LocalProgram.bind(w,"patch.txt|patch.txt","print(1)"));
+        fails(()->LocalProgram.bind(w,"patch.txt","x".repeat(131072)));
         System.out.println("Workspace PASS "+checks);
     }
 }

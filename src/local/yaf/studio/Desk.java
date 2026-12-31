@@ -17,6 +17,7 @@ public class Desk extends Activity {
  TextView history,state,question,code;Button model,policy,folder,login;EditText input;
  LinearLayout cards;
  LinearLayout[] pages=new LinearLayout[5];
+ Button steerButton;
  Button[] tabs=new Button[5];
  int current;
  EditText file,editor;
@@ -71,6 +72,25 @@ public class Desk extends Activity {
             }).show();
         });
     }).start();
+ }
+ void projectRules(){
+    String project=prefs.getString("project","Studio");
+    String key="instructions/"+project;
+    EditText rules=new EditText(this);
+    rules.setMinLines(4);rules.setMaxLines(9);
+    rules.setGravity(Gravity.TOP);
+    rules.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4000)});
+    rules.setHint("Цель, принятые решения, ограничения и способ проверки");
+    rules.setText(prefs.getString(key,""));
+    new AlertDialog.Builder(this).setTitle("Правила • "+project)
+        .setMessage("При входе в ChatGPT эти правила отправляются OpenAI с каждой новой текстовой задачей из приложения. Не указывай секреты. Изменения не влияют на уже созданные задачи.")
+        .setView(rules).setNegativeButton("Отмена",null)
+        .setPositiveButton("Сохранить",(d,i)->{
+            String value=rules.getText().toString().trim();
+            if(value.isEmpty())prefs.edit().remove(key).apply();
+            else prefs.edit().putString(key,value).apply();
+            toast(value.isEmpty()?"Правила очищены":"Правила сохранены");
+        }).show();
  }
  void project(){
     if(locked())return;
@@ -208,6 +228,20 @@ public class Desk extends Activity {
  input=new EditText(this);input.setTextSize(16);input.setHint("Задача или /help");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
  LinearLayout send=row(body);accent(button(send,"Выполнить",v->submit(input.getText().toString().trim())));
  button(send,"Стоп",v->stop());
+ steerButton=button(body,"Уточнить текущую задачу",v->{
+    Engine engine=Engine.live;
+    long id=engine==null?0:engine.steeringId;
+    String value=input.getText().toString().trim();
+    if(value.isEmpty()||value.length()>4000){toast("Введи уточнение до 4000 символов");return;}
+    new AlertDialog.Builder(this).setTitle("Уточнить задачу #"+id+"?")
+        .setMessage("Текст получит OpenAI на следующем ходу. Уже запущенная операция продолжится.\n\n"+value)
+        .setNegativeButton("Отмена",null).setPositiveButton("Уточнить",(d,i)->{
+            if(engine!=null&&engine.steer(id,value)){
+                if(value.equals(input.getText().toString().trim()))input.setText("");
+                toast("Уточнение сохранено");
+            }else toast("Задача завершилась или очередь уточнений заполнена");
+        }).show();
+ });
  LinearLayout apps=row(body);
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
@@ -218,6 +252,7 @@ public class Desk extends Activity {
  projectLabel=text(pages[1],"",19,ACC);
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());
  button(pages[1],"Сменить или создать проект",v->project());
+ button(pages[1],"Правила и контекст проекта",v->projectRules());
  button(pages[1],"Файлы проекта",v->launch("/tree"));
  button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));
  button(pages[1],"Редактор",v->select(3));
@@ -330,6 +365,8 @@ public class Desk extends Activity {
  }
  final Runnable update=new Runnable(){public void run(){
  refreshPhotos();
+ Engine running=Engine.live;
+ steerButton.setVisibility(running!=null&&running.steeringId>0?View.VISIBLE:View.GONE);
  state.setText("●  "+Engine.stage);
  projectLabel.setText("Проект • "+prefs.getString("project","Studio"));
  model.setText(new String[]{"Terra 6.1","Sol 6.2"}[Math.min(1,prefs.getInt("model",0))]);

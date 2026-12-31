@@ -8,6 +8,7 @@ public class LoopChecks {
     static Workspace w;
     static String saved;
     static int writes;
+    static boolean steering;
     static JSONArray call(int id,String name,String args)throws Exception{
         return new JSONArray().put(new JSONObject().put("type","function_call").put("call_id","c"+id)
             .put("name",name).put("arguments",args));
@@ -15,6 +16,12 @@ public class LoopChecks {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     static AgentOrchestrator loop(AgentOrchestrator.Provider provider){
         return new AgentOrchestrator("fixture",saved,provider){
+            boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
+                if(!steering)return false;
+                steering=false;
+                history.put(new JSONObject().put("role","user").put("content","stop writing"));
+                return true;
+            }
             JSONArray schemas(){return new JSONArray();}
             void guard(){}
             void save(String s){saved=s;}
@@ -66,6 +73,31 @@ public class LoopChecks {
             loop((m,h,t)->call(2,"write",path)).run("repair");
             throw new AssertionError();
         }catch(AgentOrchestrator.Failure expected){check(writes==1);}
+        saved=null;
+        String next=loop((m,h,t)->{
+            if(h.length()==1){
+                steering=true;
+                return call(8,"write","{\"path\":\"other\",\"text\":\"obsolete\"}");
+            }
+            check(h.length()==2&&h.getJSONObject(1).getString("content").equals("stop writing"));
+            return new JSONArray("[{\"type\":\"message\",\"content\":[{\"text\":\"stopped\"}]}]");
+        }).run("write");
+        check(next.endsWith("stopped")&&writes==1);
+        JSONArray history=new JSONArray();
+        for(int i=0;i<16;i++)history.put(new JSONObject().put("type","function_call_output")
+            .put("call_id","id"+i).put("output",new JSONObject().put("result","a".repeat(10000)).toString()));
+        AgentOrchestrator.compact(history);
+        check(history.toString().length()<80000&&last(history).getString("result").length()==10000);
+        check(new JSONObject(history.getJSONObject(0).getString("output")).getBoolean("truncated"));
+        JSONArray start=AgentOrchestrator.initial("fix","test first");
+        check(start.length()==2&&start.getJSONObject(0).getString("content").endsWith("test first"));
+        check(AgentOrchestrator.observedStatus(start).equals("ANSWER"));
+        start.put(new JSONObject().put("type","function_call_output").put("output","{\"ok\":false}"));
+        check(AgentOrchestrator.observedStatus(start).equals("REVIEW"));
+        start.put(new JSONObject().put("type","function_call_output").put("output","{\"ok\":true}"));
+        check(AgentOrchestrator.observedStatus(start).equals("COMPLETED"));
+        System.out.println("PASS project instructions and observed statuses");
+        System.out.println("PASS superseded call discarded, older results compacted");
         System.out.println("PASS scripted loop: malformed args, disconnect, resume, replay guard, diff, withheld data, duplicate call ID");
     }
 }

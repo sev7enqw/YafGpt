@@ -11,12 +11,40 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,1);}
+    private TaskStore(Context c){super(c,"tasks.db",null,2);}
     public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER)");
+        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
-    public void onUpgrade(SQLiteDatabase db,int old,int next){throw new IllegalStateException();}
+    public void onUpgrade(SQLiteDatabase db,int old,int next){
+        if(old==1&&next==2)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
+        else throw new IllegalStateException();
+    }
+    boolean steer(long id,String message){
+        if(message.isEmpty()||message.length()>4000)return false;
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try(Cursor c=db.rawQuery("SELECT steering FROM task WHERE id=? AND source='' AND state IN ('RUNNING','WAITING')",new String[]{""+id})){
+            if(!c.moveToFirst())return false;
+            String value=c.getString(0);
+            if(value.length()+message.length()>8000)return false;
+            db.execSQL("UPDATE task SET steering=? WHERE id=?",new Object[]{value.isEmpty()?message:value+"\n"+message,id});
+            event(id,"Уточнение пользователя • "+message);
+            db.setTransactionSuccessful();
+            return true;
+        }finally{db.endTransaction();}
+    }
+    boolean merge(long id,org.json.JSONArray history)throws Exception{
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try(Cursor c=db.rawQuery("SELECT steering FROM task WHERE id=? AND pending IS NULL AND steering<>''",new String[]{""+id})){
+            if(!c.moveToFirst())return false;
+            history.put(new org.json.JSONObject().put("role","user").put("content",c.getString(0)));
+            db.execSQL("UPDATE task SET checkpoint=?,steering='' WHERE id=?",new Object[]{history.toString(),id});
+            db.setTransactionSuccessful();
+            return true;
+        }finally{db.endTransaction();}
+    }
     void recover(){
         getWritableDatabase().execSQL("UPDATE task SET state=CASE WHEN pending IS NULL THEN 'PAUSED' ELSE 'REVIEW' END WHERE state IN ('RUNNING','WAITING','QUEUED')");
     }
@@ -33,7 +61,12 @@ final class TaskStore extends SQLiteOpenHelper {
         ContentValues row=new ContentValues();
         row.put("request",s);row.put("source",source);
         row.put("scope",prefs.getString("tree",""));
-        row.put("project",prefs.getString("project","Studio"));
+        String project=prefs.getString("project","Studio");
+        row.put("project",project);
+        if(source.isEmpty()&&prefs.contains("oauth")&&!s.trim().startsWith("/")&&!s.startsWith("#")){
+            try{row.put("checkpoint",AgentOrchestrator.initial(s,prefs.getString("instructions/"+project,"")).toString());}
+            catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
+        }
         row.put("model",Engine.models[Math.min(1,prefs.getInt("model",0))]);
         row.put("state","QUEUED");row.put("created",System.currentTimeMillis());
         return getWritableDatabase().insertOrThrow("task",null,row);
