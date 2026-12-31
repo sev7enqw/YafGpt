@@ -18,6 +18,38 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("diagnostics".equals(getIntent().getStringExtra("suite"))){
+                    String pkg="com.android.settings",project="Reports"+System.currentTimeMillis();
+                    SharedPreferences prefs=getSharedPreferences("studio",0);
+                    prefs.edit().putInt("policy",0).remove("tree").putString("project",project).commit();
+                    JSONObject data=AppReport.snapshot(this,AppReport.resolve(this,pkg));
+                    if(!pkg.equals(data.getString("package"))||data.getJSONArray("currentSignerSha256").length()==0||
+                       data.getJSONObject("device").getInt("androidApi")!=Build.VERSION.SDK_INT||
+                       !AppReport.describe(data).contains(pkg))throw new IOException("report");
+                    String key=TaskSpace.create(getFilesDir(),project,"");
+                    Workspace w=TaskSpace.open(getFilesDir(),key);
+                    AppFacts.attach(w,data.toString(2));
+                    if(!new JSONObject(w.read("app-report.json")).getString("package").equals(pkg))throw new IOException("copy");
+                    try{AppFacts.attach(w,data.toString(2));throw new IOException("overwritten");}
+                    catch(IOException expected){if(!"report collision".equals(expected.getMessage()))throw expected;}
+                    try(FileOutputStream file=openFileOutput("diagnostics.json",MODE_PRIVATE)){
+                        file.write(w.read("app-report.json").getBytes("UTF-8"));
+                    }
+                    Log.i("YafTest","PASS native package report, signer, summary, protected attachment");
+                    for(String command:new String[]{"/inspect "+pkg,"/app_support "+pkg+"\napplication/pdf"})
+                        startForegroundService(new Intent(this,Engine.class).putExtra("task",command));
+                    for(int i=0;i<600;i++){
+                        Thread.sleep(500);
+                        if(!Engine.question.isEmpty())throw new IOException("unexpected approval");
+                        if(!Engine.busy&&Engine.history().contains("app_support"))break;
+                    }
+                    String history=Engine.history();
+                    Log.i("YafTest",history);
+                    if(!history.contains("visibleIntentMatches")||!history.contains("PackageManager default matches only"))
+                        throw new IOException("queue");
+                    Log.i("YafTest","PASS read-only queue, inspect + app_support");
+                    return;
+                }
                 if("workspace".equals(getIntent().getStringExtra("suite"))){
                     String project="Private"+System.currentTimeMillis();
                     Workspace parent=new Workspace(getFilesDir(),project);

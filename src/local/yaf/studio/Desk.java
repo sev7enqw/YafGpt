@@ -203,7 +203,7 @@ public class Desk extends Activity {
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12.5",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ text(body,"YafGpt    Studio   /   0.12.6",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
  HorizontalScrollView nav=new HorizontalScrollView(this);
  LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
@@ -245,6 +245,7 @@ public class Desk extends Activity {
             }else toast("Задача завершилась или очередь уточнений заполнена");
         }).show();
  });
+ button(pages[4],"Приложения и диагностика",v->appChooser());
  LinearLayout apps=row(pages[4]);
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
@@ -341,8 +342,83 @@ public class Desk extends Activity {
  }).setNegativeButton("Отмена",null).show();}
  void stop(){Engine e=Engine.live;if(e!=null)e.shutdown();}
  void launch(String s){if(s.length()>32000){toast("До 32 000 символов");return;}select(0);startForegroundService(new Intent(this,Engine.class).putExtra("task",s));}
- void autonomous(){
-    String request=input.getText().toString().trim();
+ void appChooser(){
+    new Thread(()->{
+        try{
+            Map<String,String> visibleApps=Launcher.installed(this);
+            List<String> rows=new ArrayList<>();
+            visibleApps.forEach((pkg,label)->rows.add(AppFacts.clean(label)+"\n"+pkg));
+            Collections.sort(rows,String.CASE_INSENSITIVE_ORDER);
+            runOnUiThread(()->{
+                if(visible!=this)return;
+                LinearLayout layout=panel(false);
+                EditText search=new EditText(this);search.setSingleLine(true);search.setHint("Название или пакет");
+                add(layout,search);
+                ListView list=new ListView(this);
+                layout.addView(list,new LinearLayout.LayoutParams(-1,dp(300)));
+                ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,new ArrayList<>(rows));
+                list.setAdapter(adapter);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Видимые приложения • "+rows.size())
+                    .setView(layout).setNegativeButton("Закрыть",null).show();
+                list.setOnItemClickListener((p,v,index,id)->{
+                    String line=adapter.getItem(index);
+                    dialog.dismiss();showAppReport(line.substring(line.lastIndexOf('\n')+1));
+                });
+                search.addTextChangedListener(new TextWatcher(){
+                    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                    public void onTextChanged(CharSequence s,int a,int b,int c){}
+                    public void afterTextChanged(Editable s){
+                        String query=s.toString().trim().toLowerCase(Locale.ROOT);
+                        adapter.setNotifyOnChange(false);adapter.clear();
+                        for(String item:rows)if(item.toLowerCase(Locale.ROOT).contains(query))adapter.add(item);
+                        adapter.notifyDataSetChanged();
+                    }
+                });
+            });
+        }catch(Exception ex){runOnUiThread(()->toast("Android не вернул список приложений"));}
+    }).start();
+ }
+ void showAppReport(String pkg){
+    new Thread(()->{
+        try{
+            org.json.JSONObject data=AppReport.snapshot(this,pkg);
+            String summary=AppReport.describe(data),snapshot=data.toString(2);
+            runOnUiThread(()->{
+                if(visible!=this)return;
+                ScrollView scrollable=new ScrollView(this);
+                LinearLayout page=panel(false);scrollable.addView(page);
+                page.setPadding(dp(16),dp(10),dp(16),dp(10));
+                text(page,summary,15,LIGHT).setTextIsSelectable(true);
+                button(page,"Данные JSON",v->new AlertDialog.Builder(this).setTitle(pkg)
+                    .setMessage(snapshot).setPositiveButton("Закрыть",null).show());
+                button(page,"Системная карточка приложения",v->{
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package",pkg,null)));}
+                    catch(RuntimeException ex){toast("Карточка недоступна на этом устройстве");}
+                });
+                EditText goal=new EditText(this);goal.setHint("Что проверить агенту?");goal.setMaxLines(5);
+                goal.setText("Изучи app-report.json и приложенные файлы. Что можно проверить и улучшить? Отдели факты от предположений.");
+                add(page,goal);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle(data.optString("label")).setView(scrollable)
+                    .setNegativeButton("Закрыть",null).create();
+                button(page,"Показать последний результат в этом приложении",v->{
+                    dialog.dismiss();
+                    select(0);launch("/view_result "+pkg);
+                });
+                button(page,"Подготовить задачу с отчётом",v->{
+                    String task=goal.getText().toString().trim();
+                    if(task.isEmpty()){toast("Опиши задачу");return;}
+                    if(!prefs.contains("oauth")){login();return;}
+                    if(prefs.getInt("policy",1)!=2){toast("Выбери расширенный доступ для автономной задачи");policy();return;}
+                    dialog.dismiss();select(0);autonomous(snapshot,task);
+                });
+                dialog.show();
+            });
+        }catch(Exception ex){runOnUiThread(()->toast("Не удалось получить данные приложения. Обнови список."));}
+    }).start();
+ }
+ void autonomous(){autonomous(null,input.getText().toString().trim());}
+ void autonomous(String snapshot,String request){
     if(request.isEmpty()||request.startsWith("/")||request.startsWith("#")||request.length()>32000){
         toast("Опиши задачу обычными словами");return;
     }
@@ -350,6 +426,7 @@ public class Desk extends Activity {
     if(prefs.getInt("policy",1)!=2){toast("Для автономной задачи выбери расширенный доступ");policy();return;}
     String project=prefs.getString("project","Studio");
     LinearLayout options=panel(false);
+    if(snapshot!=null)text(options,"Копия отчёта app-report.json будет доступна OpenAI и войдёт в ZIP.",14,ACC);
     EditText files=new EditText(this);
     add(options,files);
     button(options,"Выбрать файлы проекта",v->{
@@ -385,13 +462,14 @@ public class Desk extends Activity {
             new Thread(()->{
                 try{
                     String key=TaskSpace.create(getFilesDir(),project,paths);
+                    if(snapshot!=null)AppFacts.attach(TaskSpace.open(getFilesDir(),key),snapshot);
                     runOnUiThread(()->{
                         if(visible!=this||!project.equals(prefs.getString("project","Studio"))){
                             toast("Экран или проект изменился. Задача не запущена.");return;
                         }
                         startForegroundService(new Intent(this,Engine.class).setAction("workspace")
                             .putExtra("work",key).putExtra("project",project).putExtra("task",request));
-                        if(request.equals(input.getText().toString().trim()))input.setText("");
+                        if(snapshot==null&&request.equals(input.getText().toString().trim()))input.setText("");
                     });
                 }catch(Exception ex){runOnUiThread(()->toast("Не удалось скопировать файлы. Проверь пути, кодировку и размер."));}
             }).start();

@@ -14,3 +14,5 @@ java -cp "$d:$jar" local.yaf.studio.TelegramChecks
 java -cp "$d:$jar" local.yaf.studio.StreamChecks
 java -cp "$d:$jar" local.yaf.studio.PlanChecks
 java -cp "$d:$jar" local.yaf.studio.EvidenceChecks
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/AppFacts.java tests/AppFactsChecks.java
+java -cp "$d:$jar" local.yaf.studio.AppFactsChecks "$d"

@@ -10,7 +10,7 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
-        add("environment");add("import_text","source","destination");add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
+        add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
@@ -42,7 +42,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("view_result|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_text|copy|jpg|mute|join|zip|unpack|movie"))continue;
             JSONObject props=new JSONObject();
@@ -68,7 +68,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("environment|apps|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("environment|apps|inspect|app_support|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -91,7 +91,11 @@ final class ToolRegistry {
                 throw new Cloud.Issue("Проверь дерево, путь, точность фрагмента и размер данных. Причина • "+ex.getClass().getSimpleName());
             }
         }
-        if(e.remote&&name.matches("js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(e.remote&&name.matches("view_result|inspect|app_support|js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(name.equals("view_result")){
+            e.record("Инструмент • view_result • "+UUID.randomUUID());
+            return AppCapabilities.view(e,arg);
+        }
         if(name.equals("open")){
             if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");
             e.record("Инструмент • open • "+UUID.randomUUID());
@@ -110,7 +114,13 @@ final class ToolRegistry {
         }
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
-        e.broker.approve("/"+name,detail,write,name.matches("import_text|apps|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
+        boolean appQuery=name.equals("inspect")||name.equals("app_support");
+        String pkg=appQuery?AppReport.resolve(e,arg):"";
+        if(name.equals("app_support"))AppFacts.mime(a.getString("mime"));
+        if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
+        boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
+        if(localQuery)e.broker.scope();
+        else e.broker.approve("/"+name,detail,write,name.matches("import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -137,6 +147,8 @@ final class ToolRegistry {
         switch(name){
             case "environment":return environment().toString(2);
             case "import_text":return new Files(e).importText(w,arg,a.getString("destination"));
+            case "inspect":return AppReport.snapshot(e,pkg).toString(2);
+            case "app_support":return AppReport.handles(e,pkg,a.getString("mime")).toString(2);
             case "apps":return AppCapabilities.discover(e);
             case "tree":return w.search("");
             case "grep":return w.search(arg);

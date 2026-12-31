@@ -1,3 +1,29 @@
+# Проверки 0.12.6-dev
+
+Linux, JDK 21, Gradle 8.10.2, Android SDK 35. APK local.yaf.studio с minSdk 29, targetSdk 35 и ABI arm64-v8a и x86_64. Команды для повторной проверки из корня проекта в среде разработки
+
+```
+bash tests/check.sh
+JSON_JAR=/tmp/json.jar bash tests/loop.sh
+python3 tests/schema.py
+GRADLE=/tmp/grad ./build.sh
+bash /tmp/grad --offline -PagentLab assembleProbe
+adb install --no-streaming -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite diagnostics
+adb logcat -d -s YafTest:I AndroidRuntime:E
+adb exec-out run-as local.yaf.studio.lab cat files/diagnostics.json > diagnostics.json
+```
+
+Вне среды используйте ./gradlew вместо /tmp/grad, настройте JDK, SDK, NDK и подпись согласно build.sh. Без JSON_JAR тестовый скрипт загрузит нужную версию org.json и проверит SHA-256. Вариант probe предназначен только для отдельного тестового эмулятора без учётных данных. В обычном APK эта автоматизация отсутствует.
+
+JVM — PASS 49 в Checks, PASS 41 в WorkspaceChecks, PASS 29 в AppFactsChecks. Новые проверки охватывают идентификаторы пакетов, нормализацию MIME, отказ от шаблонов и небезопасных типов для просмотра, очистку управляющих символов, сигналы состояния устройства, чтение добавленного отчёта и отказ при перезаписи. Также выполнены проверки цикла с тестовым провайдером и миграций SQLite.
+
+API 29 x86_64, программный эмулятор без KVM. Во время загрузки был перезапуск system_server по Watchdog. Первая установка оборвалась с Broken pipe. После восстановления рабочего стола повторная установка probe завершилась успешно. Проверен versionCode 19. Тест diagnostics получил снимок com.android.settings, непустой отпечаток текущего сертификата, текст карточки и копию в TaskSpace. Проверен отказ при попытке заменить app-report.json. В режиме чтения через настоящую очередь Engine выполнены /inspect com.android.settings и /app_support для application/pdf без запросов согласия и передачи файла. В этой конфигурации для PDF нет подходящих действий. Извлечённый Android10-AppReport-0.12.6.json содержит версию 10, код 29, minSdk 29 и targetSdk 29. Значения совпали с adb shell dumpsys package com.android.settings. Часы в JSON принадлежат эмулятору.
+
+Не проверены интерактивные кнопки, передача результата стороннему получателю, ненулевые совпадения фильтров, физический Tecno, Android 14+, фактический вызов модели и OAuth. Сведения ниже относятся к предыдущим версиям.
+
+---
+
 # Проверки 0.12.5-dev
 
 Сборка Linux с JDK 21, Gradle 8.10.2, Android SDK 35. APK local.yaf.studio с minSdk 29, targetSdk 35 и ABI arm64-v8a и x86_64. Команды для повторной проверки из корня проекта в среде разработки
