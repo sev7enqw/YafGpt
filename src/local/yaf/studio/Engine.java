@@ -171,9 +171,11 @@ public class Engine extends Service {
         guard();
         if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
     }catch(AgentOrchestrator.Failure ex){
-        result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")?"LIMIT":"FAILED";
+        result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")||result.startsWith("Лимит модели")?"LIMIT":"FAILED";
     }catch(InterruptedException ex){result="Остановлено";status="PAUSED";}
-    catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){
+    catch(ResponsesStream.InterruptedStream ex){
+        result="Поток модели оборвался до завершения. Продолжи задачу из истории.";status="PAUSED";
+    }catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){
         result="Нет связи. Продолжи задачу из истории.";status="NETWORK";
     }catch(IllegalArgumentException ex){result="Проверь параметры через /help.";status="FAILED";}
     catch(Exception ex){result="Ошибка • "+ex.getClass().getSimpleName();status="FAILED";}

@@ -101,24 +101,11 @@ class Cloud {
  static JSONArray infer(SharedPreferences prefs,String model,JSONArray history,JSONArray tools,String instructions)throws Exception{
  String key=Credentials.access(prefs);
  JSONObject catalog=json(API+"/models",null,key,false);
- JSONArray models=catalog.has("data")?catalog.getJSONArray("data"):catalog.getJSONArray("models");
- boolean found=false;for(int i=0;i<models.length();i++){JSONObject m=models.getJSONObject(i);if(model.equals(m.optString("id"))||model.equals(m.optString("slug"))&&"list".equals(m.optString("visibility")))found=true;}
- if(!found)throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
+ if(!ResponsesStream.available(catalog,model))throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
  JSONObject body=Requests.body(model,history,instructions);
  if(tools!=null)body.put("tools",tools);
  try(BufferedReader r=open(API+"/responses",body.toString(),key,false)){
- String line;StringBuilder text=new StringBuilder();
- while((line=r.readLine())!=null){
- if(Thread.interrupted())throw new InterruptedException();
- if(!line.startsWith("data:")||line.contains("[DONE]")&&line.length()<16)continue;
- JSONObject e=new JSONObject(line.substring(5).trim());String type=e.optString("type");
- if(line.length()>2000000)throw new Issue("Слишком большой ответ.");
- if(type.equals("response.completed")){
- JSONObject res=e.getJSONObject("response");String actual=res.getString("model");need(model.equals(actual)||actual.startsWith(model+"-20"));
- need("completed".equals(res.getString("status")));
- return res.getJSONArray("output");}
- if(type.matches("response.failed|error|response.incomplete"))throw new Issue("Запрос ИИ • "+type+Requests.problem(e));
- }}
- throw new Issue("Поток прервался до завершения.");
+ return ResponsesStream.read(r,model);
+ }
  }
 }
