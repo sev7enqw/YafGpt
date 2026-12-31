@@ -29,6 +29,8 @@ public class Probe extends Activity {
                     "/js while(true){}","/avatar Studio","/pdf demo/README.md",
                     "/photos "+java.time.YearMonth.now(),"/join a.mp4|b.mp4|c.mp4",
                     "/movie a.mp4|b.mp4|c.mp4\nYafGpt\nFirst|Second|Third"};
+                if("storage".equals(getIntent().getStringExtra("suite")))
+                    tasks=new String[]{"/unpack demo.zip\\ndemo","/pack","/avatar Studio","/pdf demo/README.md","/photos "+java.time.YearMonth.now()};
                 for(String task:tasks)startForegroundService(new Intent(this,Engine.class).putExtra("task",task));
                 runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)));
                 int last=0;
@@ -39,7 +41,7 @@ public class Probe extends Activity {
                     if(i%20==0)Log.i("YafTest","busy="+Engine.busy+" "+Engine.stage);
                     String history=Engine.history();
                     if(history.length()>last){Log.i("YafTest",history.substring(last));last=history.length();}
-                    if(i>10&&!Engine.busy&&history.contains("› /movie "))break;
+                    if(i>10&&!Engine.busy&&history.contains("› "+tasks[tasks.length-1]))break;
                 }
                 Log.i("YafTest","END "+TaskStore.get(this).history());
             }catch(Exception ex){Log.e("YafTest","failed",ex);}

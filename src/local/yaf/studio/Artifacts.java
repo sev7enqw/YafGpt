@@ -8,42 +8,56 @@ import android.provider.MediaStore;
 import android.os.Environment;
 import java.io.*;
 import java.util.UUID;
-import java.security.*;
+
 
 final class Artifacts {
-    interface Writer {void save(OutputStream out)throws Exception;}
-    static String publish(Engine e,String ext,String mime,Writer writer)throws Exception{
+    static String publish(Engine e,String ext,String mime,ExportStore.Writer writer)throws Exception{
         e.guard();
         ContentResolver cr=e.getContentResolver();
         String name="Yaf-"+UUID.randomUUID().toString().substring(0,8)+"."+ext;
         boolean img=ext.equals("png"), video=ext.equals("mp4");
-        Uri collection=img?MediaStore.Images.Media.EXTERNAL_CONTENT_URI:video?MediaStore.Video.Media.EXTERNAL_CONTENT_URI:MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        String volume=MediaStore.VOLUME_EXTERNAL_PRIMARY;
+        Uri collection=img?MediaStore.Images.Media.getContentUri(volume):video?MediaStore.Video.Media.getContentUri(volume):MediaStore.Downloads.getContentUri(volume);
         String folder=(img?Environment.DIRECTORY_PICTURES:video?Environment.DIRECTORY_MOVIES:Environment.DIRECTORY_DOWNLOADS)+"/YafGpt";
+        File dir=new File(new File(e.getFilesDir(),"exports"),e.job.project);
+        ExportStore.Result<Uri> result=ExportStore.save(dir,name,writer,e::guard,(file,hash)->{
+            if(!MediaStore.getExternalVolumeNames(e).contains(volume))return null;
+            return publishCopy(e,cr,collection,folder,name,mime,file,hash);
+        });
+        if(result.published!=null){
+            remember(e,result.published,mime);
+            return folder+"/"+name+" • "+result.size+" байт";
+        }
+        e.record("MediaStore • "+result.failure);
+        Uri uri=androidx.core.content.FileProvider.getUriForFile(e,e.getPackageName()+".exports",result.local);
+        remember(e,uri,mime);
+        return "Публикация недоступна. Сохранено внутри Studio • "+name+" • "+result.size+" байт. Открой раздел «Проекты».";
+    }
+    static Uri publishCopy(Engine e,ContentResolver cr,Uri collection,String folder,String name,
+                           String mime,File file,byte[] expected)throws Exception{
         ContentValues v=new ContentValues();
-        v.put("_display_name",name);v.put("mime_type",mime);v.put("relative_path",folder);v.put("is_pending",1);
+        v.put("_display_name",name);v.put("mime_type",mime);v.put("relative_path",folder+"/");v.put("is_pending",1);
+        if(mime.startsWith("image/"))v.put("datetaken",System.currentTimeMillis());
         Uri uri=cr.insert(collection,v);
-        if(uri==null)throw new IOException();
+        if(uri==null)throw new IOException("insert");
         boolean published=false;
         try{
-            MessageDigest expected=MessageDigest.getInstance("SHA-256"),actual=MessageDigest.getInstance("SHA-256");
-            try(OutputStream out=new DigestOutputStream(cr.openOutputStream(uri),expected)){writer.save(out);}
-            e.guard();
-            long size=0;
-            try(InputStream in=cr.openInputStream(uri)){
-                byte[] b=new byte[65536];int n;
-                while((n=in.read(b))!=-1){e.guard();actual.update(b,0,n);size+=n;}
+            try(InputStream in=new FileInputStream(file);OutputStream out=cr.openOutputStream(uri)){
+                if(out==null)throw new IOException("output");
+                Workspace.copy(in,out,file.length());
             }
-            if(size==0||!MessageDigest.isEqual(expected.digest(),actual.digest()))throw new IOException("verification");
+            ExportStore.verify(e::guard,cr.openInputStream(uri),expected);
             v.clear();v.put("is_pending",0);
             e.guard();
-            if(cr.update(uri,v,null,null)!=1)throw new IOException();
+            if(cr.update(uri,v,null,null)!=1)throw new IOException("publish");
             published=true;
-            remember(e,uri,mime);
-            return folder+"/"+name+" • "+size+" байт";
-        }finally{if(!published)cr.delete(uri,null,null);}
+            return uri;
+        }finally{
+            if(!published)try{cr.delete(uri,null,null);}catch(RuntimeException ex){e.record("Не удалось удалить незавершённую запись MediaStore.");}
+        }
     }
     static void remember(Engine e,Uri uri,String mime){
-        e.prefs.edit().putString("lastUri",uri.toString()).putString("lastMime",mime).apply();
+        e.prefs.edit().putString("lastUri/"+e.job.project,uri.toString()).putString("lastMime/"+e.job.project,mime).apply();
     }
     static String pack(Engine e,Workspace w)throws Exception{return publish(e,"zip","application/zip",w::pack);}
     static String pdf(Engine e,String data)throws Exception{

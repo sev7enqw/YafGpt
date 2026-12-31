@@ -10,6 +10,7 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import java.util.*;
+import java.io.File;
 public class Desk extends Activity {
  static final int BG=0xff151110,CARD=0xff2b2220,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xffedc69c;
  SharedPreferences prefs;LinearLayout body,askBox;ScrollView scroll;
@@ -37,10 +38,39 @@ public class Desk extends Activity {
     }).start();
  }
  void openArtifact(){
-    String uri=prefs.getString("lastUri","");
-    if(uri.isEmpty()){toast("Сначала создай файл");return;}
-    try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri),prefs.getString("lastMime","*/*")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+    String project=prefs.getString("project","Studio");
+    String uri=prefs.getString("lastUri/"+project,"");
+    if(uri.isEmpty()){toast("Сначала создай файл в этом проекте");return;}
+    viewResult(Uri.parse(uri),prefs.getString("lastMime/"+project,"*/*"));
+ }
+ void viewResult(Uri uri,String mime){
+    try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
     catch(RuntimeException ex){toast("Нет доступа или подходящего приложения.");}
+ }
+ void localResults(){
+    String project=prefs.getString("project","Studio");
+    new Thread(()->{
+        File dir=new File(new File(getFilesDir(),"exports"),project);
+        File[] items=dir.listFiles(f->f.isFile()&&f.getName().matches("Yaf-[a-f0-9]{8}[.](png|pdf|zip|mp4)"));
+        if(items!=null)Arrays.sort(items,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
+        String[] labels=new String[items==null?0:items.length];
+        for(int i=0;i<labels.length;i++)labels[i]=items[i].getName()+"  •  "+items[i].length()+" Б";
+        runOnUiThread(()->{
+            if(isFinishing()||isDestroyed()||!project.equals(prefs.getString("project","Studio")))return;
+            if(labels.length==0){toast("В проекте нет файлов, сохранённых только в Studio");return;}
+            new AlertDialog.Builder(this).setTitle("Только в Studio • "+project).setItems(labels,(d,i)->{
+                Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".exports",items[i]);
+                String mime=getContentResolver().getType(uri);
+                new AlertDialog.Builder(this).setTitle(items[i].getName())
+                    .setPositiveButton("Открыть",(a,b)->viewResult(uri,mime))
+                    .setNeutralButton("Поделиться",(a,b)->{
+                        Intent send=new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM,uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(send,"Передать копию"));
+                    }).setNegativeButton("Отмена",null).show();
+            }).show();
+        });
+    }).start();
  }
  void project(){
     if(locked())return;
@@ -52,6 +82,7 @@ public class Desk extends Activity {
         if(locked())return;
         resetRules();
         prefs.edit().putString("project",value).apply();
+        Photos.results=Collections.emptyList();refreshPhotos();
         editor.setText("");file.setText("main.js");
     }).setNegativeButton("Отмена",null).show();
  }
@@ -92,11 +123,31 @@ public class Desk extends Activity {
  }
 
  java.util.List<Photos.Card> shownCards;
+ int photoGeneration;
  void refreshPhotos(){
     java.util.List<Photos.Card> results=Photos.results;
     if(shownCards==results)return;
     shownCards=results;
     cards.removeAllViews();
+    int generation=++photoGeneration;
+    if(results.isEmpty())return;
+    new Thread(()->{
+        List<Photos.Card> accessible=new ArrayList<>();
+        for(Photos.Card card:results){
+            if(Photos.results!=results)return;
+            try(ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(card.uri,"r")){
+                if(fd!=null)accessible.add(card);
+            }catch(java.io.IOException|RuntimeException denied){/* revoked, removed or offline */}
+        }
+        runOnUiThread(()->{
+            if(generation==photoGeneration&&Photos.results==results&&!isDestroyed()&&!isFinishing()){
+                displayPhotos(accessible);
+                if(accessible.size()!=results.size())toast("Часть фото недоступна. Повтори поиск.");
+            }
+        });
+    }).start();
+ }
+ void displayPhotos(List<Photos.Card> results){
     for(Photos.Card card:results){
         LinearLayout line=row(cards);
         ImageView preview=new ImageView(this);
@@ -130,7 +181,7 @@ public class Desk extends Activity {
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ text(body,"YafGpt    Studio   /   0.12.1",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
  HorizontalScrollView nav=new HorizontalScrollView(this);
  LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
@@ -165,6 +216,7 @@ public class Desk extends Activity {
  for(String s:new String[]{"/help","/list","/status"})button(shortcuts,s,v->submit(s));
  button(body,"Открыть последний результат",v->openArtifact());
  projectLabel=text(pages[1],"",19,ACC);
+ button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());
  button(pages[1],"Сменить или создать проект",v->project());
  button(pages[1],"Файлы проекта",v->launch("/tree"));
  button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));
@@ -202,6 +254,19 @@ public class Desk extends Activity {
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);}input.setText("");});
  text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. Результаты инструментов и ответы в Telegram требуют отдельного согласия. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
+ text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
+ button(body,"Лицензии компонентов",v->{
+    String[] licenses={"QuickJS","Apache-2.0"};
+    new AlertDialog.Builder(this).setTitle("QuickJS и AndroidX").setItems(licenses,(dialog,index)->{
+        try(java.io.InputStream stream=getAssets().open("licenses/"+licenses[index]+".txt");
+            java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(stream,"UTF-8"))){
+            StringBuilder contents=new StringBuilder();String line;
+            while((line=reader.readLine())!=null)contents.append(line).append('\n');
+            new AlertDialog.Builder(this).setTitle(licenses[index]).setMessage(contents.toString())
+                .setPositiveButton("Закрыть",null).show();
+        }catch(java.io.IOException ex){toast("Не удалось открыть лицензию");}
+    }).show();
+ });
  body=shell;
  long selected=getIntent().getLongExtra("showTask",-1);
  if(selected>0)number.setText(""+selected);
@@ -279,5 +344,11 @@ public class Desk extends Activity {
  h.postDelayed(this,350);
  }};
  protected void onResume(){super.onResume();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
- protected void onPause(){h.removeCallbacks(update);super.onPause();}
+ protected void onPause(){
+    h.removeCallbacks(update);
+    ++photoGeneration;
+    shownCards=null;
+    cards.removeAllViews();
+    super.onPause();
+ }
 }

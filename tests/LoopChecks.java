@@ -1,0 +1,71 @@
+package local.yaf.studio;
+
+import java.io.*;
+import java.net.ConnectException;
+import org.json.*;
+
+public class LoopChecks {
+    static Workspace w;
+    static String saved;
+    static int writes;
+    static JSONArray call(int id,String name,String args)throws Exception{
+        return new JSONArray().put(new JSONObject().put("type","function_call").put("call_id","c"+id)
+            .put("name",name).put("arguments",args));
+    }
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    static AgentOrchestrator loop(AgentOrchestrator.Provider provider){
+        return new AgentOrchestrator("fixture",saved,provider){
+            JSONArray schemas(){return new JSONArray();}
+            void guard(){}
+            void save(String s){saved=s;}
+            void state(String s){}
+            void record(String s){}
+            boolean share(String name,String result){return !name.equals("read");}
+            String invoke(String name,JSONObject a)throws Exception{
+                switch(name){
+                    case "write":writes++;return w.write(a.getString("path"),a.getString("text"));
+                    case "read":return w.read(a.getString("path"));
+                    case "diff":return w.diff(a.getString("path"));
+                    default:throw new AssertionError();
+                }
+            }
+        };
+    }
+    static JSONObject last(JSONArray h)throws Exception{
+        return new JSONObject(h.getJSONObject(h.length()-1).getString("output"));
+    }
+    public static void main(String[] args)throws Exception{
+        w=new Workspace(new File(args[0]),"Test");
+        w.write("main.js","return a-b");
+        w.write("private.txt","withheld-secret");
+        String path="{\"path\":\"main.js\"}";
+        try{
+            loop((m,h,t)->{
+                switch(h.length()){
+                    case 1:return call(1,"write","{");
+                    case 3:check(!last(h).getBoolean("ok"));return call(2,"write","{\"path\":\"main.js\",\"text\":\"return a+b\"}");
+                    case 5:check(last(h).getBoolean("ok"));throw new ConnectException();
+                    default:throw new AssertionError();
+                }
+            }).run("repair");
+            throw new AssertionError();
+        }catch(ConnectException expected){check(writes==1);}
+        String result=loop((m,h,t)->{
+            switch(h.length()){
+                case 5:return call(3,"write","{\"text\":\"return a+b\",\"path\":\"main.js\"}");
+                case 7:check(last(h).getString("error").contains("заблокирован"));return call(4,"diff",path);
+                case 9:check(last(h).getString("result").contains("-return a-b\n+return a+b"));return call(5,"read","{\"path\":\"private.txt\"}");
+                case 11:
+                    check(!last(h).getBoolean("ok")&&!h.toString().contains("withheld-secret"));
+                    return new JSONArray("[{\"type\":\"message\",\"content\":[{\"text\":\"done\"}]}]");
+                default:throw new AssertionError();
+            }
+        }).run("repair");
+        check(writes==1&&result.endsWith("done")&&w.read("main.js").equals("return a+b"));
+        try{
+            loop((m,h,t)->call(2,"write",path)).run("repair");
+            throw new AssertionError();
+        }catch(AgentOrchestrator.Failure expected){check(writes==1);}
+        System.out.println("PASS scripted loop: malformed args, disconnect, resume, replay guard, diff, withheld data, duplicate call ID");
+    }
+}

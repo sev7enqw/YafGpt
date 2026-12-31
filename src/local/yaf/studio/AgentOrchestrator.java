@@ -45,7 +45,12 @@ abstract class AgentOrchestrator {
             JSONObject row=history.getJSONObject(i);
             if("function_call".equals(row.optString("type"))){
                 seen.add(row.getString("call_id"));
-                mutations.add(signature(row.getString("name"),new JSONObject(row.getString("arguments"))));
+                String name=row.getString("name");
+                String raw=row.getString("arguments");
+                JSONObject args;
+                try{args=new JSONObject(raw);}
+                catch(JSONException invalid){continue;} // Parsing also failed before dispatch.
+                mutations.add(signature(name,args));
             }
         }
         for(int turn=0;turn<16;turn++){

@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+jar=${JSON_JAR:-$d/json.jar}
+if [ ! -f "$jar" ]; then
+    curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20250107/json-20250107.jar -o "$d/json.jar"
+    jar="$d/json.jar"
+fi
+echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | sha256sum -c -
+javac -encoding UTF-8 -cp "$jar" -d "$d" src/local/yaf/studio/{AgentOrchestrator,Workspace}.java tests/LoopChecks.java
+java -cp "$d:$jar" local.yaf.studio.LoopChecks "$d"

@@ -71,6 +71,8 @@ final class Photos {
         boolean partial=e.checkSelfPermission(permissions()[0])!=0;
         if(partial && (Build.VERSION.SDK_INT<34 || e.checkSelfPermission(PART)!=0))
             throw new Cloud.Issue("Нажми «Доступ к фото» и повтори запрос.");
+        if(android.provider.MediaStore.getExternalVolumeNames(e).isEmpty())
+            throw new Cloud.Issue("Хранилище медиатеки отключено. Подключи его и повтори поиск.");
         long[] range=Protocol.month(arg,ZoneId.systemDefault());
         ContentResolver cr=e.getContentResolver();
         List<Card> cards=new ArrayList<>();
