@@ -95,6 +95,25 @@ final class Workspace {
         Collections.sort(names);
         return names;
     }
+    String names(String query)throws IOException{
+        StringBuilder out=new StringBuilder();
+        int count=0;
+        for(String path:files()){
+            if(path.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))&&++count<=60)
+                out.append("\n").append(path);
+        }
+        return "Проект • найдено "+count+(count>60?" • первые 60":"")+out;
+    }
+    String importText(InputStream in,String dest)throws IOException{
+        if(in==null||safe(root,dest).toFile().exists())throw new IOException("destination");
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        copy(in,data,TEXT);
+        byte[] raw=data.toByteArray();
+        String value=new String(raw,StandardCharsets.UTF_8);
+        if(!Arrays.equals(raw,value.getBytes(StandardCharsets.UTF_8)))throw new IOException("utf8");
+        check();
+        return write(dest,value);
+    }
     String search(String word)throws IOException{
         StringBuilder b=new StringBuilder();
         for(String name:files()){

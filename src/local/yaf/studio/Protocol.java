@@ -48,6 +48,31 @@ final class Protocol {
 }
 
 final class Navigation {
+    static String target(String raw){
+        String[] parts=raw.trim().split("\\s+",2);
+        return parts.length==2&&parts[0].toLowerCase(Locale.ROOT).matches("открой|запусти|open|/open")
+            &&valid(parts[1])?parts[1]:"";
+    }
+    static boolean direct(String raw,String name,boolean remote,int mode,boolean visible){
+        return !remote&&mode==2&&visible&&!name.isEmpty()&&target(raw).equals(name);
+    }
+    static String normalized(String name){
+        return java.text.Normalizer.normalize(name,java.text.Normalizer.Form.NFKC)
+            .toLowerCase(Locale.ROOT).replaceAll("[\\s_-]+","");
+    }
+    static String match(java.util.Map<String,String> apps,String name){
+        if(apps.containsKey(name))return name;
+        String key=normalized(name),found="";
+        if(key.isEmpty())return "";
+        if(key.matches("ютуб|ютюб|youtube")&&apps.containsKey("com.google.android.youtube"))
+            return "com.google.android.youtube";
+        for(String pkg:apps.keySet()){
+            if(!normalized(apps.get(pkg)).equals(key))continue;
+            if(!found.isEmpty())return null;
+            found=pkg;
+        }
+        return found;
+    }
     static String route(String s) {
         String lower=s.trim().toLowerCase(Locale.ROOT);
         if (lower.matches("/gallery|открой галерею")) return "/open Галерея";

@@ -10,7 +10,12 @@ public class Engine extends Service {
  static volatile String question="",draft="",stage="Готов к работе",pair="";
  static volatile boolean permission=false,busy=false;
  static final String[] models={"gpt-6.1-terra","gpt-6.2-sol"};
- static StringBuilder journal=new StringBuilder();
+ static StringBuilder journal=new StringBuilder(),chat=new StringBuilder();
+ static synchronized String conversation(){return chat.toString();}
+ static synchronized void message(String value){
+    chat.append(value).append("\n\n");
+    if(chat.length()>20000)chat.delete(0,chat.length()-18000);
+ }
  static synchronized String history(){return journal.toString();}
  static synchronized void log(String t){journal.append(t).append("\n\n");if(journal.length()>18000)journal.delete(0,journal.length()-16000);}
  SharedPreferences prefs;volatile Thread active,poll;
@@ -97,7 +102,7 @@ public class Engine extends Service {
         if(off||live!=Engine.this)return;
         try{dispatch(i,id);}
         catch(RuntimeException ex){
-            record("Не удалось поставить задачу в очередь • "+ex.getClass().getSimpleName());
+            message("Не удалось поставить задачу в очередь.");record("Не удалось поставить задачу в очередь • "+ex.getClass().getSimpleName());
             if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
         }
     }
@@ -159,6 +164,7 @@ public class Engine extends Service {
         String invoke(String name,JSONObject args)throws Exception{return tools.invoke(name,args);}
         void guard()throws InterruptedException{Engine.this.guard();}
         void record(String msg){Engine.this.record(msg);}
+        void plan(String text){message("План\n"+text);}
         void state(String msg){Engine.this.state(msg);}
         void save(String data){store.checkpoint(job.id,data);}
         boolean share(String name,String value)throws Exception{
@@ -171,8 +177,8 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/apps • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
- if(op.equals("/status"))return "Android "+Build.VERSION.RELEASE+" • "+(prefs.contains("tree")?"папка выбрана":"папка не выбрана");
+ if(op.equals("/help"))return "/apps • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));
  }
@@ -207,6 +213,12 @@ public class Engine extends Service {
  }
  synchronized boolean start(String s,boolean tg){
     if(off||s.length()>150000||s.isEmpty())return false;
+    // Resolve only the original local request, before OAuth creates a model checkpoint.
+    String target=Navigation.target(s);
+    if(!tg&&!target.isEmpty()&&!s.startsWith("/")){
+        try{s="/open "+Launcher.resolve(this,target);}
+        catch(Cloud.Issue unresolved){if(!prefs.contains("oauth"))s="/open "+target;}
+    }
     long id=store.add(s,tg?connection:"",prefs);
     log("В очереди • #"+id);
     pump();
@@ -232,6 +244,7 @@ public class Engine extends Service {
     modelOutcome=null;
     try{
         guard();
+        message((remote?"Telegram":"Вы")+"   ·   #"+j.id+"\n"+j.request.substring(0,Math.min(500,j.request.length())));
         record("#"+j.id+(remote?" Telegram › ":" › ")+j.request.substring(0,Math.min(500,j.request.length())));
         result=process(j.request);
         guard();
@@ -247,6 +260,7 @@ public class Engine extends Service {
     }catch(IllegalArgumentException ex){result="Проверь параметры через /help.";status="FAILED";}
     catch(Exception ex){result="Ошибка • "+ex.getClass().getSimpleName();status="FAILED";}
     if(off||live!=this)return;
+    message("Studio   ·   #"+j.id+"\n"+result.substring(0,Math.min(16000,result.length())));
     record(result.substring(0,Math.min(16000,result.length())));
     if(remote)try{
         broker.approve("Отправить результат в Telegram?",result.substring(0,Math.min(1900,result.length())),false,true);

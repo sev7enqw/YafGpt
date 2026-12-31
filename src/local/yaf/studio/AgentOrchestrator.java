@@ -19,6 +19,7 @@ abstract class AgentOrchestrator {
     abstract boolean share(String name,String result)throws Exception;
     abstract void save(String data);
     void outcome(String status){}
+    void plan(String text){}
     // Derive test evidence from paired calls, including those restored from SQLite.
     static Set<String> unverifiedRuns(JSONArray history)throws Exception{
         Map<String,JSONObject> calls=new HashMap<>();
@@ -100,10 +101,10 @@ abstract class AgentOrchestrator {
         "transform(paths,destination,code) работает как analyze, но сохраняет вывод print в новый UTF-8 файл проекта. "+
         "Для расчётов и преобразований предпочитай transform. Входы и код вместе до 128 КиБ, вывод до 32767 байт. "+
         "Используй print для результата, например print(Object.keys(input).length). Не запрашивай передачу исходных данных, если достаточно локального расчёта. "+
-        "list find copy jpg mute note join zip используют внешнюю SAF-папку. paths — имена через |. "+
+        "Внутренний проект доступен сразу. Не требуй папку для начала. environment проверяет среду и разрешения. Выбирай инструменты по схеме, комбинируй их по результатам. list find note работают в проекте или подключённой SAF-папке. import_text копирует UTF-8 из SAF в новый файл проекта. copy jpg mute join zip требуют SAF. paths — имена через |. "+
         "unpack импортирует архив из SAF в новый каталог проекта, pack публикует проект в Downloads. "+
         "js выполняет синхронный QuickJS без файлов и сети, доступна print(). run выполняет один JS-файл проекта. "+
-        "movie берёт первые 10 с каждого из 3 видео, title и три subtitles через |. photos принимает YYYY-MM. scene ищет сцену по месяцу и описанию с разрешения на передачу превью. apps показывает приложения. open запускает после подтверждения. "+
+        "movie берёт первые 10 с каждого из 3 видео, title и три subtitles через |. photos принимает YYYY-MM. scene ищет сцену по месяцу и описанию с разрешения на передачу превью. apps показывает приложения. open принимает в label точное имя или пакет из apps, запрос запуска не доказывает результат внутри приложения. "+
         "avatar создаёт локальную монограмму PNG. pdf публикует текстовый файл проекта в PDF. "+
         "Если нужны уточнения, используй ask. Не утверждай успех без проверки. Не повторяй отклонённое действие.";
     }
@@ -170,7 +171,7 @@ abstract class AgentOrchestrator {
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
                 return notice+"Ответ модели • "+answer;
             }
-            if(answer.length()>0)record("План • "+answer);
+            if(answer.length()>0){record("План • "+answer);plan(answer.toString());}
             for(JSONObject call:calls){
                 guard();
                 String name=call.getString("name");
@@ -178,7 +179,7 @@ abstract class AgentOrchestrator {
                 if(calls.size()>1)result.put("error","Request one tool at a time");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
-                    if(name.matches("open|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie")&&!mutations.add(signature(name,args)))
+                    if(name.matches("open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String value=invoke(name,args);
                     record(value.substring(0,Math.min(4000,value.length())));

@@ -12,9 +12,10 @@ import android.net.Uri;
 import java.util.*;
 import java.io.File;
 public class Desk extends Activity {
- static final int BG=0xff151110,CARD=0xff2b2220,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xffedc69c;
+ static volatile Desk visible;
+ static final int BG=0xff141517,CARD=0xff25272b,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xffafd4ff;
  SharedPreferences prefs;LinearLayout body,askBox;ScrollView scroll;
- TextView history,state,question,code;Button model,policy,folder,login;EditText input;
+ TextView console,history,state,question,code;Button model,policy,folder,login;EditText input;
  LinearLayout cards;
  LinearLayout[] pages=new LinearLayout[5];
  Button steerButton;
@@ -180,7 +181,7 @@ public class Desk extends Activity {
     }
  }
  Handler h=new Handler(Looper.getMainLooper());String shown="";
- String[] rules={"Только чтение","С подтверждением","Полный доступ к папке"};
+ String[] rules={"Только чтение","С подтверждением","Расширенный доступ"};
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  GradientDrawable fill(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(15));return d;}
  LinearLayout panel(boolean row){LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);return l;}
@@ -202,7 +203,7 @@ public class Desk extends Activity {
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12.3",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ text(body,"YafGpt    Studio   /   0.12.4",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
  HorizontalScrollView nav=new HorizontalScrollView(this);
  LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
@@ -220,13 +221,13 @@ public class Desk extends Activity {
  new AlertDialog.Builder(this).setTitle("Модель").setItems(Engine.models,(d,i)->prefs.edit().putInt("model",i).apply()).show();});
  policy=button(top,"",v->policy());
  folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
- askBox=panel(false);askBox.setBackground(fill(0xff423026));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
- text(body,"КОНСОЛЬ   /   ПЛАН И РЕЗУЛЬТАТ",11,MUTED);
- history=text(body,"",14,LIGHT);history.setTypeface(Typeface.MONOSPACE);history.setTextIsSelectable(true);
- history.setMinHeight(dp(112));history.setMaxHeight(dp(230));history.setBackground(fill(0xff100c0b));history.setPadding(dp(12),dp(12),dp(12),dp(12));
+ askBox=panel(false);askBox.setBackground(fill(0xff263347));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
+ text(body,"ХОД РАБОТЫ",11,MUTED);
+ history=text(body,"",16,LIGHT);history.setTextIsSelectable(true);
+ history.setMinHeight(dp(112));history.setMaxHeight(dp(230));history.setBackground(fill(0xff191b1e));history.setPadding(dp(12),dp(12),dp(12),dp(12));
  history.setMovementMethod(new android.text.method.ScrollingMovementMethod());
  history.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
- input=new EditText(this);input.setTextSize(16);input.setHint("Задача или /help");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
+ input=new EditText(this);input.setTextSize(16);input.setHint("Что нужно сделать?");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
  LinearLayout send=row(body);accent(button(send,"Выполнить",v->submit(input.getText().toString().trim())));
  button(send,"Стоп",v->stop());
  steerButton=button(body,"Уточнить текущую задачу",v->{
@@ -243,11 +244,15 @@ public class Desk extends Activity {
             }else toast("Задача завершилась или очередь уточнений заполнена");
         }).show();
  });
- LinearLayout apps=row(body);
+ LinearLayout apps=row(pages[4]);
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
  cards=panel(false);add(body,cards);
- LinearLayout shortcuts=row(body);
+ text(pages[3],"ЖУРНАЛ ВЫПОЛНЕНИЯ",12,ACC);
+ console=text(pages[3],"",13,LIGHT);console.setTypeface(Typeface.MONOSPACE);console.setTextIsSelectable(true);
+ console.setMaxHeight(dp(260));console.setMovementMethod(new android.text.method.ScrollingMovementMethod());
+ console.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
+ LinearLayout shortcuts=row(pages[3]);
  for(String s:new String[]{"/help","/list","/status"})button(shortcuts,s,v->submit(s));
  button(body,"Открыть последний результат",v->openArtifact());
  projectLabel=text(pages[1],"",19,ACC);
@@ -278,7 +283,6 @@ public class Desk extends Activity {
     }catch(NumberFormatException ex){toast("Укажи номер");}
  });
  tasks=text(pages[2],"",14,LIGHT);tasks.setTextIsSelectable(true);
- button(body,"Пример плана",v->{if(input.length()==0)input.setText("/plan\n/note Пример заметки\n/zip $prev");});
  body=pages[4];
  text(body,"ПОДКЛЮЧЕНИЯ",11,MUTED);
  LinearLayout connections=row(body);
@@ -287,7 +291,7 @@ public class Desk extends Activity {
  button(body,"Разрешить уведомления",v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));});
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
- button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);}input.setText("");});
+ button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
  text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. Результаты инструментов и ответы в Telegram требуют отдельного согласия. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
@@ -321,7 +325,7 @@ public class Desk extends Activity {
  }
  void policy(){if(locked())return;
  new AlertDialog.Builder(this).setTitle("Доступ к рабочей папке").setItems(rules,(d,i)->{
- if(i==2)new AlertDialog.Builder(this).setTitle("Без повторных запросов?").setMessage("Локальные команды и предложения ИИ смогут читать имена и создавать новые файлы в выбранной папке. Telegram всё равно потребует подтверждение.").setNegativeButton("Отмена",null).setPositiveButton("Разрешить",(x,y)->{if(!locked()){resetRules();prefs.edit().putInt("policy",2).apply();}}).show();
+ if(i==2)new AlertDialog.Builder(this).setTitle("Без повторных запросов?").setMessage("Локальные команды и предложения ИИ смогут читать имена и создавать новые файлы в выбранной папке. Прямая команда запуска приложения с открытого экрана Studio сработает без подтверждения. Telegram требует подтверждение.").setNegativeButton("Отмена",null).setPositiveButton("Разрешить",(x,y)->{if(!locked()){resetRules();prefs.edit().putInt("policy",2).apply();}}).show();
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}
  }).show();}
  void login(){if(locked())return;
@@ -348,8 +352,8 @@ public class Desk extends Activity {
  if(shown.isEmpty()||ticket==null)return;select(0);
  text(askBox,shown,16,LIGHT);
  if(ticket.requestOpen){
- Engine active=ticket;String task=Engine.draft;
- accent(button(askBox,"Открыть сейчас",v->{if(active.approval==id)Launcher.open(this,task,active);}));
+
+ accent(button(askBox,"Открыть сейчас",v->ticket.reply(id,"launch")));
  }else if(Engine.permission){
  accent(button(askBox,"Разрешить один раз",v->ticket.reply(id,"once")));
  if(!ticket.remote&&!Engine.draft.startsWith("/plan")&&!Engine.draft.startsWith("#")){
@@ -373,16 +377,24 @@ public class Desk extends Activity {
  model.setText(new String[]{"Terra 6.1","Sol 6.2"}[Math.min(1,prefs.getInt("model",0))]);
  policy.setText(rules[prefs.getInt("policy",1)]);
  String path=prefs.getString("tree","");
- folder.setText(path.isEmpty()?"＋ Выбрать рабочую папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
+ folder.setText(path.isEmpty()?"＋ Подключить внешнюю папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
  login.setText(!prefs.contains("oauth")?"Войти в ChatGPT":"Выйти из GPT");
  code.setText(!Engine.pair.isEmpty()?"/start "+Engine.pair:Engine.live!=null&&Engine.live.owner!=0?"Telegram подключён":"");
- String journal=Engine.history();if(journal.isEmpty())journal="Готово. Выбери папку и введи /list.\nДля обычного языка войди в ChatGPT.";
+ if(current==3){
+    String log=Engine.history();
+    if(!log.contentEquals(console.getText())){
+        console.setText(log);
+        console.post(()->{if(console.getLayout()!=null)console.scrollTo(0,Math.max(0,console.getLayout().getHeight()-console.getHeight()));});
+    }
+ }
+ String journal=Engine.conversation();if(journal.isEmpty())journal="Проект готов. Внешняя папка не обязательна.\n"+(prefs.contains("oauth")?"Опиши, что нужно сделать.":"Для свободных запросов войди в ChatGPT. Команды /help доступны сразу.");
  if(!journal.contentEquals(history.getText())){history.setText(journal);history.post(()->{if(history.getLayout()!=null)history.scrollTo(0,Math.max(0,history.getLayout().getHeight()-history.getHeight()+dp(24)));});}
  if(!shown.equals(Engine.question)||(Engine.live!=null&&shownId!=Engine.live.approval))renderAsk();
  h.postDelayed(this,350);
  }};
- protected void onResume(){super.onResume();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
+ protected void onResume(){super.onResume();visible=this;shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
  protected void onPause(){
+    if(visible==this)visible=null;
     h.removeCallbacks(update);
     ++photoGeneration;
     shownCards=null;

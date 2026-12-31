@@ -10,7 +10,7 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=new Workspace(e.getFilesDir(),e.job.project);
-        add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
+        add("environment");add("import_text","source","destination");add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
@@ -20,13 +20,30 @@ final class ToolRegistry {
         add("movie","paths","title","subtitles");add("ask","question");
     }
     void add(String name,String... keys){tools.put(name,keys);}
+    JSONObject environment()throws JSONException{
+        int sdk=android.os.Build.VERSION.SDK_INT;
+        String photos=e.checkSelfPermission(Photos.permissions()[0])==0?"full":
+            sdk>=34&&e.checkSelfPermission(Photos.PART)==0?"selected":"none";
+        boolean read=false,write=false;
+        for(android.content.UriPermission grant:e.getContentResolver().getPersistedUriPermissions()){
+            if(!grant.getUri().toString().equals(e.job.scope))continue;
+            read=grant.isReadPermission();
+            write=grant.isWritePermission();
+        }
+        return new JSONObject().put("androidApi",sdk).put("localDate",java.time.LocalDate.now().toString())
+            .put("project","internal").put("freeMiB",w.root.toFile().getUsableSpace()>>20)
+            .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
+            .put("externalWriteGrant",write).put("photoPermission",photos)
+            .put("mode",new String[]{"read","confirm","extended"}[e.prefs.getInt("policy",1)])
+            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, no network");
+    }
     JSONArray schemas()throws JSONException{
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
             if(e.remote&&tool.matches("js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("list|find|copy|jpg|mute|note|join|zip|unpack|movie"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("import_text|copy|jpg|mute|join|zip|unpack|movie"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -38,7 +55,7 @@ final class ToolRegistry {
             list.put(new JSONObject().put("type","function").put("name",t.getKey()).put("parameters",schema).put("strict",true));
         }
         return new JSONArray().put(new JSONObject().put("type","namespace").put("name","studio")
-            .put("description","Local Android tools").put("tools",list));
+            .put("description","Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF")).put("tools",list));
     }
     JSONObject parse(String op,String arg)throws Exception{
         String[] fields=tools.get(op);
@@ -50,7 +67,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("apps|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("environment|apps|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -60,7 +77,7 @@ final class ToolRegistry {
         if(e.remote&&name.matches("js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
         if(name.equals("open")){
             if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");
-            e.store.begin(e.job.id,"Открытие приложения");
+            e.record("Инструмент • open • "+UUID.randomUUID());
             return AppCapabilities.open(e,arg);
         }
         if(name.equals("ask"))return e.waitFor(arg,false,"");
@@ -76,7 +93,7 @@ final class ToolRegistry {
         }
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
-        e.broker.approve("/"+name,detail,write,name.matches("apps|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
+        e.broker.approve("/"+name,detail,write,name.matches("import_text|apps|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -90,8 +107,19 @@ final class ToolRegistry {
             e.store.begin(e.job.id,name+" "+call);
             return output.save(w,a.getString("destination"));
         }
+        if(e.job.scope.isEmpty()){
+            if(name.equals("list")||name.equals("find"))return w.names(arg);
+            if(name.equals("note")){
+                e.store.begin(e.job.id,name+" "+call);
+                return w.write("notes/"+call+".txt",arg);
+            }
+            if(name.matches("import_text|copy|jpg|mute|join|zip|unpack|movie"))
+                throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
+        }
         if(write)e.store.begin(e.job.id,name+" "+call);
         switch(name){
+            case "environment":return environment().toString(2);
+            case "import_text":return new Files(e).importText(w,arg,a.getString("destination"));
             case "apps":return AppCapabilities.discover(e);
             case "tree":return w.search("");
             case "grep":return w.search(arg);

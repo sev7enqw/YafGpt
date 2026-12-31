@@ -18,6 +18,22 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("device".equals(getIntent().getStringExtra("suite"))){
+                    getSharedPreferences("studio",0).edit().putInt("policy",2).remove("tree")
+                        .putString("project","Device"+System.currentTimeMillis()).commit();
+                    runOnUiThread(()->startActivity(new Intent(this,Desk.class)));
+                    for(int i=0;i<600&&Desk.visible==null;i++)Thread.sleep(250);
+                    if(Desk.visible==null)throw new IOException("Desk not resumed");
+                    for(String command:new String[]{"/status","/note sandbox","покажи файлы","найди txt","открой com.android.settings"})
+                        startForegroundService(new Intent(this,Engine.class).putExtra("task",command));
+                    for(int i=0;i<600;i++){
+                        Thread.sleep(500);
+                        if(!Engine.question.isEmpty())throw new IOException("unexpected approval");
+                        if(Engine.history().contains("Запрос запуска передан Android"))break;
+                    }
+                    Log.i("YafTest",Engine.history());
+                    return;
+                }
                 for(String f:new String[]{"sample.mp4","demo.zip"}){
                     try(InputStream in=getAssets().open(f);OutputStream out=openFileOutput(f,MODE_PRIVATE)){
                         Workspace.copy(in,out,Workspace.MAX);

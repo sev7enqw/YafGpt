@@ -21,6 +21,16 @@ public final class WorkspaceChecks {
     }
     public static void main(String[] args)throws Exception{
         File base=new File(args[0]);
+        Workspace local=new Workspace(base,"Studio");
+        local.importText(new ByteArrayInputStream("привет".getBytes("UTF-8")),"docs/test.TXT");
+        ok(local.names("txt").contains("docs/test.TXT"));
+        ok(!local.names("missing").contains("docs"));
+        ok(local.read("docs/test.TXT").equals("привет"));
+        fails(()->local.importText(new ByteArrayInputStream(new byte[0]),"docs/test.TXT"));
+        fails(()->local.importText(new ByteArrayInputStream(new byte[]{-1}),"bad"));
+        fails(()->local.importText(new ByteArrayInputStream(new byte[Workspace.TEXT+1]),"big"));
+        fails(()->local.importText(new ByteArrayInputStream(new byte[]{1}),"../escape"));
+        ok(local.files().size()==1);
         Workspace w=new Workspace(base,"app");
         Workspace other=new Workspace(base,"other");
         for(String bad:new String[]{"../outside","/tmp/x","foo//a","a/b/..","a/./b","content://a","a\\b","C:/tmp","a\0b",""}){

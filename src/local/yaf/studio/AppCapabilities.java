@@ -1,29 +1,35 @@
 package local.yaf.studio;
 
 import android.content.*;
-import android.content.pm.*;
-import java.util.*;
+import java.util.concurrent.*;
 
 final class AppCapabilities {
     static String discover(Context c){
-        PackageManager pm=c.getPackageManager();
-        Set<String> entries=new TreeSet<>();
-        for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)){
-            if(!info.activityInfo.exported)continue;
-            String name=info.loadLabel(pm).toString();
-            if(Navigation.valid(name))entries.add(name);
-        }
-        StringBuilder text=new StringBuilder("Видимый запуск после подтверждения");
-        for(String label:entries)text.append("\n").append(label);
+        StringBuilder text=new StringBuilder("Приложения с видимым запуском");
+        Launcher.installed(c).forEach((pkg,label)->text.append("\n").append(label).append(" • ").append(pkg));
         return text.toString();
     }
     static String open(Engine e,String name)throws Exception{
         if(!Navigation.valid(name))throw new IllegalArgumentException();
-        e.requestOpen=true;
-        try{
-            String answer=e.waitFor("Открыть на экране телефона? "+name,true,name);
-            if(!answer.equals("launched"))throw new Cloud.Issue("Запуск не подтверждён.");
-            return "Android принял запрос запуска. Содержимое окна недоступно.";
-        }finally{e.requestOpen=false;}
+        String pkg=Launcher.resolve(e,name);
+        boolean direct=Navigation.direct(e.job.request,name,e.remote,e.prefs.getInt("policy",1),Desk.visible!=null);
+        if(!direct){
+            e.requestOpen=true;
+            try{
+                if(!"launch".equals(e.waitFor("Открыть на экране телефона?\n"+pkg,true,pkg)))
+                    throw new Cloud.Issue("Запуск отменён.");
+            }finally{e.requestOpen=false;}
+        }
+        e.broker.scope();
+        Desk desk=Desk.visible;
+        if(desk==null)throw new Cloud.Issue("Studio свернута. Запуск остановлен.");
+        e.store.begin(e.job.id,"Открытие "+pkg);
+        FutureTask<String> start=new FutureTask<>(()->Launcher.start(desk,e,pkg));
+        desk.runOnUiThread(start);
+        try{return start.get(10,TimeUnit.SECONDS);}
+        catch(ExecutionException ex){
+            if(ex.getCause() instanceof Cloud.Issue)throw (Cloud.Issue)ex.getCause();
+            throw new Cloud.Issue("Запуск не подтверждён.");
+        }finally{start.cancel(false);}
     }
 }

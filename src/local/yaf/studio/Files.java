@@ -31,6 +31,12 @@ class Files {
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
+ String importText(Workspace workspace,String source,String dest)throws Exception{
+    Uri src=scan("/import_text").get(source);
+    if(src==null)throw new Cloud.Issue("Нет такого документа в подключённой папке.");
+    try(InputStream in=cr.openInputStream(src)){return workspace.importText(in,dest);}
+    catch(IOException ex){throw new Cloud.Issue("Нужен доступный UTF-8 документ до 128 КиБ и новый путь в проекте.");}
+ }
  String unpack(Workspace w,String archive,String folder)throws Exception{
     Uri src=scan("/unpack").get(archive);
     if(src==null)throw new Cloud.Issue("Архив не найден.");

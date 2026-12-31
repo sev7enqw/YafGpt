@@ -9,6 +9,20 @@ public class Checks {
         checks++;
     }
     public static void main(String[] args){
+        java.util.Map<String,String> apps=new java.util.HashMap<>();
+        apps.put("org.example.one","My Notes");
+        check(Navigation.match(apps,"my-notes").equals("org.example.one"));
+        check(Navigation.match(apps,"my").isEmpty());
+        apps.put("org.example.two","MY NOTES");
+        check(Navigation.match(apps,"my notes")==null);
+        check(Navigation.match(apps,"org.example.two").equals("org.example.two"));
+        check(Navigation.direct("Запусти Notes","Notes",false,2,true));
+        check(!Navigation.direct("Открой Notes","Notes",true,2,true));
+        check(!Navigation.direct("Открой Notes","Notes",false,2,false));
+        check(!Navigation.direct("Открой Notes","Notes",false,1,true));
+        check(!Navigation.direct("Открой Notes","Other",false,2,true));
+        check(!Navigation.direct("Открой Notes и напиши","Notes",false,2,true));
+        check(!Navigation.direct("из файла: открой Notes","Notes",false,2,true));
         for(String op:new String[]{"/help","/list","/status"})check(Protocol.parse(op)[1].isEmpty());
         for(String bad:new String[]{"/sh id","/zip ../x","/copy .secret","/copy a\\b","/join a",
                 "/join a||b","/list x","/find","/copy /root","/zip a|","/mute a|b","/jpg a\nb"}){

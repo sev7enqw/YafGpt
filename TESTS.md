@@ -1,3 +1,29 @@
+# Проверки 0.12.4-dev
+
+Сборка Linux, JDK 21, Gradle 8.10.2, Android SDK 35. Команды для повторной проверки в этой среде
+
+```
+bash tests/check.sh
+JSON_JAR=/tmp/json.jar bash tests/loop.sh
+bash tests/native.sh
+GRADLE=/tmp/grad ./build.sh
+bash /tmp/grad --offline -PagentLab assembleProbe
+adb install --no-incremental -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite device
+adb logcat -d -s YafTest:I
+adb shell dumpsys activity activities
+```
+
+Вне среды используйте ./gradlew вместо /tmp/grad и bash tests/loop.sh без JSON_JAR. Вариант probe только для тестового эмулятора, имеет отдельный пакет и содержит тестовую автоматизацию. В основной APK эта автоматизация не включена.
+
+JVM — PASS 49 в Checks, PASS 41 в WorkspaceChecks, пройдены проверки экспорта и цикла с тестовым провайдером. Проверены коллизии названий, идентификаторы пакетов, ограничения прямого запуска, поиск без SAF, отказ при некорректном UTF-8, перезаписи, превышении размера и выходе из проекта. В JNI на Linux файл CSV импортирован из потока, обработан вместе с другими файлами через QuickJS, результат 23|19 сохранён и прочитан. Пройдены отмена и тайм-аут, исправление и повторный запуск тестового проекта, diff и проверка ZIP. Эти проверки не покрывают поведение настоящего SAF-провайдера или модели.
+
+На программном эмуляторе Android 10 x86_64 запущен suite device без SAF и без автоматического одобрения действий, в расширенном режиме, с видимой Desk. Через очередь Engine выполнены /status, /note sandbox, «покажи файлы», «найди txt» и «открой com.android.settings». Поиск вернул созданный файл. ActivityTaskManager зафиксировал запуск и полную отрисовку, dumpsys подтвердил mResumedActivity com.android.settings/.Settings. Ввод выполнен тестовой Activity через службу, без нажатий в интерфейсе. Это проверка локальных маршрутов, без OAuth и выбора действий живой моделью.
+
+На этой версии не проверены Tecno, Android 14+, настоящий Telegram и OAuth, экспорт видео, отдельный запуск с кнопки подтверждения и цепочка импорта через настоящий SAF. Старые результаты относятся к указанным ниже версиям.
+
+---
+
 # Проверки 0.12.2-dev
 
 Запуск на Linux с JDK 21, API 35, Gradle 8.10.2. Команды bash tests/check.sh, JSON_JAR=/tmp/json.jar bash tests/loop.sh, bash tests/native.sh, GRADLE=/tmp/grad ./build.sh. Для чистой среды используйте ./gradlew вместо локального Gradle и bash tests/loop.sh без JSON_JAR.

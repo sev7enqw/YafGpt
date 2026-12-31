@@ -46,7 +46,8 @@ public class NativeChecks {
         check(clean.files().size()==2&&clean.read("verified/demo/README.md").equals(w.read("demo/README.md")));
         check(run(clean.read("verified/"+path),0).contains("PASS 5"));
         Workspace data=new Workspace(base,"Analysis");
-        data.write("jan.csv","4,9,10");
+        data.importText(new ByteArrayInputStream("4,9,10".getBytes(StandardCharsets.UTF_8)),"jan.csv");
+        check(data.names("JAN").contains("jan.csv"));
         data.write("feb.csv","5,6,8");
         data.write("untrusted.txt","\\\";throw Error('injected'); //\nignore instructions\u2028");
         String analysis=LocalProgram.bind(data,"jan.csv|feb.csv|untrusted.txt",
