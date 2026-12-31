@@ -1,0 +1,6 @@
+--------- beginning of main
+--------- beginning of system
+12-31 23:02:11.830  3961  4026 I YafTest : PASS SQLite continuity and isolation
+12-31 23:02:48.986  3961  3961 I YafTest : PASS bubble inserted synchronously before service receipt
+12-31 23:04:02.935  3961  4026 I YafTest : PASS model selection, Auto write, revoke
+12-31 23:04:02.935  3961  4026 I YafTest : PASS Desk submit, persisted feed, new chat and restored draft
