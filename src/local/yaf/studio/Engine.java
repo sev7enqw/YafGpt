@@ -27,6 +27,8 @@ public class Engine extends Service {
  }
 
  final Session session=new Session();
+ final ExecutorService intake=Executors.newSingleThreadExecutor();
+ int accepting;
  final Handler handler=new Handler(Looper.getMainLooper());
  Runnable idleStop;
 
@@ -39,7 +41,7 @@ public class Engine extends Service {
     if(pump())return;busy=false;
     idleStop=()->{
         synchronized(Engine.this){
-            if(!off && live==this && poll==null && session.idle(ticket)) stopSelfResult(lastStart);
+            if(!off && live==this && poll==null && accepting==0 && session.idle(ticket)) stopSelfResult(lastStart);
         }
     };
     if(poll==null)handler.postDelayed(idleStop,30000);
@@ -53,10 +55,29 @@ public class Engine extends Service {
     startForeground(12,notice(stage,true),type);
  }
  public IBinder onBind(Intent i){return null;}
+ static void channels(Context ctx){
+    NotificationManager manager=ctx.getSystemService(NotificationManager.class);
+    if(manager.getNotificationChannel("run")==null)
+        manager.createNotificationChannel(new NotificationChannel("run","Фоновая работа",2));
+    if(manager.getNotificationChannel("asks")==null)
+        manager.createNotificationChannel(new NotificationChannel("asks","Вопросы и завершение",4));
+ }
  public void onCreate(){
- super.onCreate();live=this;store=TaskStore.get(this);store.recover();prefs=getSharedPreferences("studio",0);nm=getSystemService(NotificationManager.class);
- nm.createNotificationChannel(new NotificationChannel("run","Фоновая работа",2));
- nm.createNotificationChannel(new NotificationChannel("asks","Вопросы и завершение",4));
+    super.onCreate();
+    nm=getSystemService(NotificationManager.class);
+    channels(this);
+    stage="Запускаю службу";
+    foreground(false);
+    live=this;
+    prefs=getSharedPreferences("studio",0);
+    store=TaskStore.get(this);
+    intake.execute(()->{
+        try{if(!off&&live==this)store.recover();}
+        catch(android.database.SQLException ex){
+            log("Не удалось открыть журнал задач.");
+            synchronized(this){off=true;stopSelf();}
+        }
+    });
  }
  PendingIntent action(String s){return PendingIntent.getService(this,0,new Intent(this,Engine.class).setAction(s),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  Notification notice(String msg,boolean ongoing){
@@ -66,19 +87,36 @@ public class Engine extends Service {
  }
  public synchronized int onStartCommand(Intent i,int flags,int id){
  if(i==null||"stop".equals(i.getAction())){shutdown();return START_NOT_STICKY;}
- lastStart=id;if(!busy)foreground(false);
+ if(off)return START_NOT_STICKY;
+ lastStart=id;
+ if(idleStop!=null)handler.removeCallbacks(idleStop);
+ accepting++;
+ intake.execute(()->{
+    synchronized(Engine.this){
+        accepting--;
+        if(off||live!=Engine.this)return;
+        try{dispatch(i,id);}
+        catch(RuntimeException ex){
+            record("Не удалось поставить задачу в очередь • "+ex.getClass().getSimpleName());
+            if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
+        }
+    }
+ });
+ return START_NOT_STICKY;
+ }
+ void dispatch(Intent i,int id){
  String s=i.getStringExtra("task");
  if("telegram".equals(i.getAction())){
  if(poll==null){connection=UUID.randomUUID().toString();pair=Cloud.random().substring(0,18);TelegramSession link=new TelegramSession(pair,SystemClock.elapsedRealtime());poll=new Thread(()->polling(link));poll.start();}
  }else if("resume".equals(i.getAction())){
     if(!store.resume(i.getLongExtra("id",-1),prefs))record("Возобновление недоступно. Проверь проект и статус.");
-    if(!pump()&&!busy&&poll==null)stopSelfResult(id);
+    pump();
  }else if(s!=null)start(s,false);
- return START_NOT_STICKY;
+ if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
  }
  synchronized void shutdown(){off=true;if(store!=null)store.recover();handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  public void onTimeout(int id,int type){shutdown();}
- public void onDestroy(){off=true;if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
+ public void onDestroy(){off=true;intake.shutdownNow();if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
  void guard()throws InterruptedException{if(off||Thread.currentThread().isInterrupted()||live!=this)throw new InterruptedException();}
  void record(String s){if(!off&&live==this){log(s);TaskStore.Job current=job;
  if(current!=null&&Thread.currentThread()==active)store.event(current.id,s.substring(0,Math.min(s.length(),8000)));}}
@@ -182,7 +220,7 @@ public class Engine extends Service {
     }
     if(job==null||!session.begin())return false;
     if(idleStop!=null)handler.removeCallbacks(idleStop);
-    busy=true;remote=job.remote();broker=new CapabilityBroker(this);
+    busy=true;foreground(false);remote=job.remote();broker=new CapabilityBroker(this);
     nm.cancel(13);
     active=new Thread(this::perform,"studio-"+job.id);
     active.start();

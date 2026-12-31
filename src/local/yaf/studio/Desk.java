@@ -196,6 +196,7 @@ public class Desk extends Activity {
  super.onCreate(bundle);
  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  prefs=getSharedPreferences("studio",0);
+ Engine.channels(this);
  if(Engine.live==null)TaskStore.get(this).recover();
  scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
  body=panel(false);scroll.addView(body);setContentView(scroll);

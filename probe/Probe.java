@@ -17,6 +17,7 @@ public class Probe extends Activity {
         if(b!=null)return;
         new Thread(()->{
             try{
+                Engine.channels(this);
                 for(String f:new String[]{"sample.mp4","demo.zip"}){
                     try(InputStream in=getAssets().open(f);OutputStream out=openFileOutput(f,MODE_PRIVATE)){
                         Workspace.copy(in,out,Workspace.MAX);
@@ -37,16 +38,20 @@ public class Probe extends Activity {
                 boolean scripted="agent".equals(getIntent().getStringExtra("suite"));
                 if(scripted)tasks=new String[]{"Проверь и исправь сложение в проекте из архива"};
                 for(String task:tasks)startForegroundService(new Intent(this,scripted?Scripted.class:Engine.class).putExtra("task",task));
-                runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)));
+                boolean switched=false;
                 int last=0;
                 for(int i=0;i<4000;i++){
                     Thread.sleep(500);
                     Engine engine=Engine.live;
+                    if(!switched&&engine!=null&&Engine.busy){
+                        switched=true;
+                        runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)));
+                    }
                     if(engine!=null&&!Engine.question.isEmpty())engine.reply(engine.approval,"once");
                     if(i%20==0)Log.i("YafTest","busy="+Engine.busy+" "+Engine.stage);
                     String history=Engine.history();
                     if(history.length()>last){Log.i("YafTest",history.substring(last));last=history.length();}
-                    if(i>10&&!Engine.busy&&history.contains("› "+tasks[tasks.length-1]))break;
+                    if(switched&&i>10&&!Engine.busy&&history.contains("› "+tasks[tasks.length-1]))break;
                 }
                 Log.i("YafTest","END "+TaskStore.get(this).history());
             }catch(Exception ex){Log.e("YafTest","failed",ex);}
