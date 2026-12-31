@@ -21,6 +21,10 @@ public class Checks {
         check(Protocol.allow(1,"/copy",true));
         check(Navigation.route("Найди фото за июнь 2024").equals("/photos 2024-06"));
         check(Navigation.route("Скопируй My.txt").equals("/copy My.txt"));
+        check(Protocol.captureTime(null,null,ZoneOffset.UTC)==-1);
+        check(Protocol.captureTime("2026:02:30 18:00:00",null,ZoneOffset.UTC)==-1);
+        check(Protocol.captureTime("2026:12:15 12:00:00",null,ZoneOffset.UTC)==1797336000000L);
+        check(Protocol.captureTime("2026:07:01 00:01:00","+03:00",ZoneOffset.UTC)==Instant.parse("2026-06-30T21:01:00Z").toEpochMilli());
         long[] range=Protocol.month("2024-03",ZoneId.of("Europe/Berlin"));
         check(range[1]-range[0]==(31*24-1)*3600000L);
         check(new Plan("/plan\n/note demo\n/zip $prev").steps.size()==2);

@@ -4,6 +4,18 @@ import java.util.Locale;
 import java.time.*;
 
 final class Protocol {
+    static long captureTime(String value,String offset,ZoneId zone){
+        if(value==null)return -1;
+        try{
+            java.time.format.DateTimeFormatter format=java.time.format.DateTimeFormatter
+                .ofPattern("uuuu:MM:dd HH:mm:ss",Locale.ROOT)
+                .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+            LocalDateTime local=LocalDateTime.parse(value.trim(),format);
+            if(local.getYear()<1)return -1;
+            ZoneId source=offset==null||offset.trim().isEmpty()?zone:ZoneOffset.of(offset.trim());
+            return local.atZone(source).toInstant().toEpochMilli();
+        }catch(DateTimeException invalid){return -1;}
+    }
     static long[] month(String arg,ZoneId zone){
         try{
             YearMonth month=YearMonth.parse(arg);

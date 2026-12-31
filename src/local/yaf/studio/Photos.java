@@ -66,6 +66,24 @@ final class Photos {
         }
         throw new Cloud.Issue("Анализ не завершён.");
     }
+    static final class Match {
+        final Uri uri;
+        final String label;
+        final long time;
+        Match(Cursor c,long time){
+            uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
+            label=c.getString(1);
+            this.time=time;
+        }
+    }
+    static long original(ContentResolver cr,Uri uri){
+        try(android.os.ParcelFileDescriptor fd=cr.openFileDescriptor(uri,"r")){
+            if(fd==null)return -1;
+            android.media.ExifInterface exif=new android.media.ExifInterface(fd.getFileDescriptor());
+            return Protocol.captureTime(exif.getAttribute("DateTimeOriginal"),
+                exif.getAttribute("OffsetTimeOriginal"),ZoneId.systemDefault());
+        }catch(java.io.IOException|RuntimeException unavailable){return -1;}
+    }
     static String find(Engine e,String arg)throws Exception{
         results=Collections.emptyList();
         boolean partial=e.checkSelfPermission(permissions()[0])!=0;
@@ -75,24 +93,47 @@ final class Photos {
             throw new Cloud.Issue("Хранилище медиатеки отключено. Подключи его и повтори поиск.");
         long[] range=Protocol.month(arg,ZoneId.systemDefault());
         ContentResolver cr=e.getContentResolver();
-        List<Card> cards=new ArrayList<>();
-        int count;
-        try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME},
+        List<Match> matches=new ArrayList<>();
+        int count,extra=0,checked=0;
+        boolean limited=false;
+        try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME,Media.DATE_TAKEN},
                 "datetaken >= ? AND datetaken < ?",new String[]{""+range[0],""+range[1]},"datetaken DESC")){
             if(c==null)throw new Cloud.Issue("Медиатека недоступна.");
             count=c.getCount();
-            while(cards.size()<12 && c.moveToNext()){
-                e.guard();
-                Uri uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
-                Bitmap preview=null;
-                try{preview=cr.loadThumbnail(uri,new Size(320,320),null);}
-                catch(java.io.IOException ignored){}
-                cards.add(new Card(uri,preview,c.getString(1)));
+            while(matches.size()<12&&c.moveToNext())matches.add(new Match(c,c.getLong(2)));
+        }
+        // Only look at JPEGs already visible to this UID. Never substitute date_added for capture time.
+        if(matches.size()<12){
+            try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME},
+                    "datetaken IS NULL AND mime_type=?",new String[]{"image/jpeg"},"date_added DESC")){
+                if(c!=null){
+                    limited=c.getCount()>48;
+                    while(checked<48&&c.moveToNext()){
+                        e.guard();checked++;
+                        Uri uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
+                        long time=original(cr,uri);
+                        if(time!=-1&&time>=range[0]&&time<range[1]){
+                            matches.add(new Match(c,time));extra++;
+                        }
+                    }
+                }
             }
+        }
+        matches.sort((a,b)->Long.compare(b.time,a.time));
+        List<Card> cards=new ArrayList<>();
+        for(Match item:matches){
+            if(cards.size()==12)break;
+            e.guard();
+            Bitmap preview=null;
+            try{preview=cr.loadThumbnail(item.uri,new Size(320,320),null);}
+            catch(java.io.IOException|SecurityException ignored){}
+            cards.add(new Card(item.uri,preview,item.label));
         }
         e.guard();
         results=cards;
-        return (partial?"Частичный доступ • ":"")+"Фото за "+arg+" по дате съёмки • "+count+
-               (count>12?" • показаны последние 12":"")+". Без даты пропущены.";
+        return (partial?"Частичный доступ • ":"")+"Фото за "+arg+" по дате съёмки • "+(count+extra)+
+               (count+extra>12?" • показано 12":"")+
+               (checked>0?" • EXIF "+extra+" из "+checked:"")+
+               (limited?" • просмотрены только 48 последних JPEG без даты в индексе":"")+". Без даты пропущены.";
     }
 }

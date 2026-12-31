@@ -1,0 +1,11 @@
+Performing Streamed Install
+Success
+Starting: Intent { cmp=local.yaf.studio/.Desk }
+Status: timeout
+LaunchState: UNKNOWN (-1)
+Activity: local.yaf.studio/.Desk
+WaitTime: 15070
+Complete
+    mResumedActivity: ActivityRecord{f552781 u0 local.yaf.studio/.Desk t21}
+12-31 10:42:18.878  1950  3873 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=local.yaf.studio/.Desk} from uid 2000
+12-31 10:42:48.723  1950  1977 I ActivityTaskManager: Displayed local.yaf.studio/.Desk: +21s799ms

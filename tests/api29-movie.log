@@ -1,0 +1,87 @@
+12-31 10:27:08.671  3369  3393 I YafTest : busy=false Готов к работе
+12-31 10:27:19.108  3369  3393 I YafTest : busy=false Готов к работе
+12-31 10:27:21.732  3369  3393 I YafTest : В очереди • #29
+12-31 10:27:21.732  3369  3393 I YafTest :
+12-31 10:27:22.238  3369  3393 I YafTest : #29 › /movie a.mp4|b.mp4|c.mp4
+12-31 10:27:22.238  3369  3393 I YafTest : YafGpt
+12-31 10:27:22.238  3369  3393 I YafTest : First|Second|Third
+12-31 10:27:22.238  3369  3393 I YafTest :
+12-31 10:27:29.525  3369  3393 I YafTest : busy=true Ожидаю ответ
+12-31 10:27:32.663  3369  3393 I YafTest : Инструмент • movie • 47477cd1-4f55-4deb-9138-9bcd336acae7
+12-31 10:27:32.663  3369  3393 I YafTest :
+12-31 10:27:39.820  3369  3393 I YafTest : busy=true Выполняю movie
+12-31 10:27:49.950  3369  3393 I YafTest : busy=true Выполняю movie
+12-31 10:27:52.971  3369  3393 I YafTest : Media3 • 320×180 • 3 × 10 с
+12-31 10:27:52.971  3369  3393 I YafTest :
+12-31 10:28:00.813  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:28:11.233  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:28:21.913  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:28:32.184  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:28:42.341  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:28:52.563  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:29:03.089  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:29:13.525  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:29:23.893  3369  3393 I YafTest : busy=true Подготовка монтажа
+12-31 10:29:34.642  3369  3393 I YafTest : busy=true Монтаж • 0%
+12-31 10:29:44.835  3369  3393 I YafTest : busy=true Монтаж • 0%
+12-31 10:29:55.379  3369  3393 I YafTest : busy=true Монтаж • 0%
+12-31 10:30:05.669  3369  3393 I YafTest : busy=true Монтаж • 0%
+12-31 10:30:16.958  3369  3393 I YafTest : busy=true Монтаж • 2%
+12-31 10:30:28.139  3369  3393 I YafTest : busy=true Монтаж • 3%
+12-31 10:30:38.810  3369  3393 I YafTest : busy=true Монтаж • 3%
+12-31 10:30:49.069  3369  3393 I YafTest : busy=true Монтаж • 4%
+12-31 10:30:59.227  3369  3393 I YafTest : busy=true Монтаж • 7%
+12-31 10:31:09.397  3369  3393 I YafTest : busy=true Монтаж • 8%
+12-31 10:31:19.653  3369  3393 I YafTest : busy=true Монтаж • 10%
+12-31 10:31:29.901  3369  3393 I YafTest : busy=true Монтаж • 11%
+12-31 10:31:40.901  3369  3393 I YafTest : busy=true Монтаж • 15%
+12-31 10:31:51.040  3369  3393 I YafTest : busy=true Монтаж • 16%
+12-31 10:32:01.179  3369  3393 I YafTest : busy=true Монтаж • 19%
+12-31 10:32:11.626  3369  3393 I YafTest : busy=true Монтаж • 21%
+12-31 10:32:21.758  3369  3393 I YafTest : busy=true Монтаж • 23%
+12-31 10:32:32.090  3369  3393 I YafTest : busy=true Монтаж • 23%
+12-31 10:32:42.781  3369  3393 I YafTest : busy=true Монтаж • 33%
+12-31 10:32:53.185  3369  3393 I YafTest : busy=true Монтаж • 33%
+12-31 10:33:03.341  3369  3393 I YafTest : busy=true Монтаж • 37%
+12-31 10:33:13.830  3369  3393 I YafTest : busy=true Монтаж • 38%
+12-31 10:33:25.320  3369  3393 I YafTest : busy=true Монтаж • 40%
+12-31 10:33:35.560  3369  3393 I YafTest : busy=true Монтаж • 41%
+12-31 10:33:45.841  3369  3393 I YafTest : busy=true Монтаж • 43%
+12-31 10:33:56.080  3369  3393 I YafTest : busy=true Монтаж • 44%
+12-31 10:34:06.191  3369  3393 I YafTest : busy=true Монтаж • 48%
+12-31 10:34:16.360  3369  3393 I YafTest : busy=true Монтаж • 51%
+12-31 10:34:26.821  3369  3393 I YafTest : busy=true Монтаж • 53%
+12-31 10:34:37.017  3369  3393 I YafTest : busy=true Монтаж • 56%
+12-31 10:34:47.265  3369  3393 I YafTest : busy=true Монтаж • 59%
+12-31 10:34:57.495  3369  3393 I YafTest : busy=true Монтаж • 64%
+12-31 10:35:07.951  3369  3393 I YafTest : busy=true Монтаж • 66%
+12-31 10:35:18.336  3369  3393 I YafTest : busy=true Монтаж • 71%
+12-31 10:35:30.914  3369  3393 I YafTest : busy=true Монтаж • 72%
+12-31 10:35:42.549  3369  3393 I YafTest : busy=true Монтаж • 72%
+12-31 10:35:52.829  3369  3393 I YafTest : busy=true Монтаж • 79%
+12-31 10:36:02.979  3369  3393 I YafTest : busy=true Монтаж • 82%
+12-31 10:36:13.289  3369  3393 I YafTest : busy=true Монтаж • 86%
+12-31 10:36:23.622  3369  3393 I YafTest : busy=true Монтаж • 89%
+12-31 10:36:33.914  3369  3393 I YafTest : busy=true Монтаж • 95%
+12-31 10:36:44.154  3369  3393 I YafTest : busy=true Проверяю видео
+12-31 10:36:50.827  3369  3393 I YafTest : MP4 проверен • 705533 Б • монтаж 521 с
+12-31 10:36:50.827  3369  3393 I YafTest :
+12-31 10:36:54.379  3369  3393 I YafTest : busy=true Сохраняю видео
+12-31 10:37:04.991  3369  3393 I YafTest : busy=true Сохраняю видео
+12-31 10:37:06.507  3369  3393 I YafTest : Movies/YafGpt/Yaf-079a75ca.mp4 • 705533 байт
+12-31 10:37:06.507  3369  3393 I YafTest :
+12-31 10:37:08.877  3369  3393 I YafTest : END #29 • Test1798712824152 • COMPLETED
+    mResumedActivity: ActivityRecord{5d8503f u0 com.android.settings/.homepage.SettingsHomepageActivity t15}
+[STREAM]
+codec_name=aac
+duration=30.000181
+nb_frames=1292
+[/STREAM]
+[STREAM]
+codec_name=h264
+width=320
+height=180
+duration=30.000000
+nb_frames=120
+[/STREAM]
+Decoded successfully

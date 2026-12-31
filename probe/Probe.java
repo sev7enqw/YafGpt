@@ -33,6 +33,8 @@ public class Probe extends Activity {
                     "/movie a.mp4|b.mp4|c.mp4\nYafGpt\nFirst|Second|Third"};
                 if("storage".equals(getIntent().getStringExtra("suite")))
                     tasks=new String[]{"/unpack demo.zip\ndemo","/pack","/avatar Studio","/pdf demo/README.md","/photos "+java.time.YearMonth.now()};
+                if("photos".equals(getIntent().getStringExtra("suite")))
+                    tasks=new String[]{"/photos "+java.time.YearMonth.now()};
                 if("movie".equals(getIntent().getStringExtra("suite")))
                     tasks=new String[]{tasks[tasks.length-1]};
                 boolean scripted="agent".equals(getIntent().getStringExtra("suite"));

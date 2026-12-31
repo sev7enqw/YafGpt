@@ -1,0 +1,16 @@
+Broadcasting: Intent { act=android.intent.action.MEDIA_SCANNER_SCAN_FILE dat=file:///sdcard/Pictures/StudioDated.jpg flg=0x400000 }
+Broadcast completed: result=0
+Row: 0 _id=20, _display_name=Yaf-1b3717e6.png, datetaken=NULL, date_added=1798713597, date_modified=1798713599
+Row: 1 _id=22, _display_name=StudioFixture.jpg, datetaken=NULL, date_added=1798713676, date_modified=1798713673
+Row: 2 _id=23, _display_name=StudioDated.jpg, datetaken=1797336000000, date_added=1798713710, date_modified=1797336000
+12-31 10:43:51.114  4561  4584 I YafTest : busy=false Готов к работе
+12-31 10:43:53.162  4561  4584 I YafTest : В очереди • #9
+12-31 10:43:53.162  4561  4584 I YafTest :
+12-31 10:43:53.701  4561  4584 I YafTest : #9 › /photos 2026-12
+12-31 10:43:53.701  4561  4584 I YafTest :
+12-31 10:44:01.751  4561  4584 I YafTest : busy=true Ожидаю ответ
+12-31 10:44:03.860  4561  4584 I YafTest : Инструмент • photos • ad5f9514-caf3-4e84-b72f-5d4661c539fd
+12-31 10:44:03.860  4561  4584 I YafTest :
+12-31 10:44:11.131  4561  4584 I YafTest : Фото за 2026-12 по дате съёмки • 2 • EXIF 1 из 1. Без даты пропущены.
+12-31 10:44:11.131  4561  4584 I YafTest :
+12-31 10:44:11.687  4561  4584 I YafTest : END #9 • Test1798713830039 • COMPLETED
