@@ -14,7 +14,7 @@ public class Engine extends Service {
  static synchronized String history(){return journal.toString();}
  static synchronized void log(String t){journal.append(t).append("\n\n");if(journal.length()>18000)journal.delete(0,journal.length()-16000);}
  SharedPreferences prefs;volatile Thread active,poll;
- volatile boolean off;volatile long owner;long offset;
+ volatile boolean off;volatile long owner;
  final BlockingQueue<String> response=new LinkedBlockingQueue<>();
  NotificationManager nm;
  TaskStore store;
@@ -29,7 +29,7 @@ public class Engine extends Service {
  final Session session=new Session();
  final Handler handler=new Handler(Looper.getMainLooper());
  Runnable idleStop;
- long expires, nextMessage;
+
  int lastStart;
  synchronized void finishTask(){
     active=null;
@@ -69,7 +69,7 @@ public class Engine extends Service {
  lastStart=id;if(!busy)foreground(false);
  String s=i.getStringExtra("task");
  if("telegram".equals(i.getAction())){
- if(poll==null){connection=UUID.randomUUID().toString();expires=SystemClock.elapsedRealtime()+300000;pair=Cloud.random().substring(0,18);poll=new Thread(this::polling);poll.start();}
+ if(poll==null){connection=UUID.randomUUID().toString();pair=Cloud.random().substring(0,18);TelegramSession link=new TelegramSession(pair,SystemClock.elapsedRealtime());poll=new Thread(()->polling(link));poll.start();}
  }else if("resume".equals(i.getAction())){
     if(!store.resume(i.getLongExtra("id",-1),prefs))record("Возобновление недоступно. Проверь проект и статус.");
     if(!pump()&&!busy&&poll==null)stopSelfResult(id);
@@ -197,22 +197,29 @@ public class Engine extends Service {
  guard();return Cloud.json("https://api.telegram.org/bot"+Cloud.bot+"/"+method,obj.toString(),null,false);
  }
  void send(String msg)throws Exception{telegram("sendMessage",new JSONObject().put("chat_id",owner).put("text",msg.substring(0,Math.min(1900,msg.length()))).put("link_preview_options",new JSONObject().put("is_disabled",true)));}
- void polling(){
+ void polling(TelegramSession link){
  try{
  JSONObject me=telegram("getMe",new JSONObject()).getJSONObject("result");
  record("Telegram • @"+me.getString("username")+" • отправь код из панели подключения");
  while(!off){
- JSONArray list=telegram("getUpdates",new JSONObject().put("offset",offset).put("timeout",20).put("allowed_updates",new JSONArray().put("message"))).getJSONArray("result");
+ if(link.expired(SystemClock.elapsedRealtime()))throw new Cloud.Issue("Код истёк. Подключи Telegram заново.");
+ JSONArray list=telegram("getUpdates",new JSONObject().put("offset",link.offset()).put("timeout",20).put("allowed_updates",new JSONArray().put("message"))).getJSONArray("result");
+ boolean throttled=false;
  for(int i=0;i<list.length();i++){
- JSONObject u=list.getJSONObject(i);if(u.getLong("update_id")<offset)continue;offset=u.getLong("update_id")+1;
- JSONObject m=u.optJSONObject("message");if(m==null||!m.has("text")||!m.has("from"))continue;
- long uid=m.getJSONObject("from").getLong("id");JSONObject chat=m.getJSONObject("chat");if(uid<=0||uid!=chat.getLong("id")||!"private".equals(chat.getString("type")))continue;
- String t=m.getString("text").trim();
- if(owner==0){if(SystemClock.elapsedRealtime()>expires)throw new Cloud.Issue("Код истёк. Подключи Telegram заново.");if(t.equals("/start "+pair)&&!pair.isEmpty()){owner=uid;pair="";send("Подключено • /help");}continue;}
- if(uid!=owner||t.isEmpty()||t.startsWith("#")||t.startsWith("/start"))continue;
- if(SystemClock.elapsedRealtime()<nextMessage)continue;nextMessage=SystemClock.elapsedRealtime()+1500;
- if(!start(t,true))send("Задача не принята.");
- }}
+    guard();
+    JSONObject update=list.getJSONObject(i);
+    switch(link.receive(update,SystemClock.elapsedRealtime())){
+        case EXPIRED:throw new Cloud.Issue("Код истёк. Подключи Telegram заново.");
+        case PAIRED:owner=link.owner();pair="";send("Подключено • /help");break;
+        case COMMAND:
+            if(!start(update.getJSONObject("message").getString("text").trim(),true))send("Задача не принята.");
+            break;
+        case THROTTLED:throttled=true;break;
+        case IGNORE:break;
+    }
+ }
+ if(throttled)send("Часть команд не принята. Интервал между командами — 1,5 секунды.");
+ }
  }catch(Exception ex){record(ex instanceof Cloud.Issue?ex.getMessage():"Сеанс Telegram остановлен. Проверь токен, сеть и другие запущенные копии бота.");}
  finally{if(!off&&live==this){pair="";Cloud.bot="";if(busy&&remote)shutdown();else{owner=0;poll=null;if(!busy)stopSelf();}}}
  }
