@@ -19,7 +19,37 @@ abstract class AgentOrchestrator {
     abstract boolean share(String name,String result)throws Exception;
     abstract void save(String data);
     void outcome(String status){}
+    // Derive test evidence from paired calls, including those restored from SQLite.
+    static Set<String> unverifiedRuns(JSONArray history)throws Exception{
+        Map<String,JSONObject> calls=new HashMap<>();
+        Set<String> attempted=new HashSet<>(), pending=new LinkedHashSet<>();
+        for(int i=0;i<history.length();i++){
+            JSONObject row=history.getJSONObject(i);
+            String type=row.optString("type"),id=row.optString("call_id");
+            if(type.equals("function_call")){calls.put(id,row);continue;}
+            if(!type.equals("function_call_output"))continue;
+            JSONObject call=calls.remove(id);
+            if(call==null)continue;
+            String name=call.getString("name");
+            if(!name.matches("run|write|patch|undo|transform"))continue;
+            JSONObject args;
+            try{args=new JSONObject(call.getString("arguments"));}
+            catch(JSONException invalid){continue;}
+            String path=args.optString(name.equals("transform")?"destination":"path");
+            if(path.isEmpty())continue;
+            JSONObject output=new JSONObject(row.getString("output"));
+            if(name.equals("run")){
+                attempted.add(path);
+                if(output.optBoolean("ok")&&output.optString("result").startsWith("exit 0 "))pending.remove(path);
+                else pending.add(path);
+            }else if(attempted.contains(path)&&(output.optBoolean("ok")||output.optString("error").startsWith("Result withheld"))){
+                pending.add(path);
+            }
+        }
+        return pending;
+    }
     static String observedStatus(JSONArray history)throws Exception{
+        if(!unverifiedRuns(history).isEmpty())return "REVIEW";
         for(int i=history.length()-1;i>=0;i--){
             JSONObject row=history.getJSONObject(i);
             if(!"function_call_output".equals(row.optString("type")))continue;
@@ -93,6 +123,7 @@ abstract class AgentOrchestrator {
                 mutations.add(signature(name,args));
             }
         }
+        boolean reminded=false;
         for(int turn=0;turn<16;turn++){
             guard();
             updateGoal(history,false);
@@ -120,10 +151,22 @@ abstract class AgentOrchestrator {
             }
             if(calls.isEmpty()){
                 if(answer.length()==0)throw new Failure("Модель не вернула результат.");
+                Set<String> pending=unverifiedRuns(history);
+                if(!pending.isEmpty()&&!reminded&&turn<15){
+                    reminded=true;
+                    record("Остались неподтверждённые запуски • "+pending.size());
+                    history.put(new JSONObject().put("role","developer").put("content",
+                        "Есть неподтверждённые результаты run. Сверь историю с текущей целью. "+
+                        "Если уместно, исправь ошибку и проверь изменённые файлы. Не повторяй отклонённые действия. "+
+                        "Если проверка невозможна или больше не нужна, объясни это пользователю."));
+                    save(history.toString());
+                    continue;
+                }
                 if(updateGoal(history,true))continue;
                 String status=observedStatus(history);
                 outcome(status);
                 String notice=status.equals("ANSWER")?"Инструменты не запускались. ":
+                    !pending.isEmpty()?"Проверка не завершена • "+pending+". ":
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
                 return notice+"Ответ модели • "+answer;
             }
