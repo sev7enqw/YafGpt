@@ -11,14 +11,14 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,2);}
+    private TaskStore(Context c){super(c,"tasks.db",null,3);}
     public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
     public void onUpgrade(SQLiteDatabase db,int old,int next){
-        if(old==1&&next==2)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
-        else throw new IllegalStateException();
+        if(old==1)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
+        if(old<3)db.execSQL("ALTER TABLE task ADD COLUMN work TEXT NOT NULL DEFAULT ''");
     }
     boolean steer(long id,String message){
         if(message.isEmpty()||message.length()>4000)return false;
@@ -50,16 +50,17 @@ final class TaskStore extends SQLiteOpenHelper {
     }
     static class Job {
         long id;
-        String request,project,scope,model,source,checkpoint;
+        String request,project,scope,model,source,checkpoint,work;
         boolean remote(){return !source.isEmpty();}
         Job(Cursor c){
             id=c.getLong(0);request=c.getString(1);project=c.getString(2);scope=c.getString(3);
-            model=c.getString(4);source=c.getString(5);checkpoint=c.getString(6);
+            model=c.getString(4);source=c.getString(5);checkpoint=c.getString(6);work=c.getString(7);
         }
     }
-    long add(String s,String source,SharedPreferences prefs){
+    long add(String s,String source,SharedPreferences prefs){return add(s,source,prefs,"");}
+    long add(String s,String source,SharedPreferences prefs,String work){
         ContentValues row=new ContentValues();
-        row.put("request",s);row.put("source",source);
+        row.put("work",work);row.put("request",s);row.put("source",source);
         row.put("scope",prefs.getString("tree",""));
         String project=prefs.getString("project","Studio");
         row.put("project",project);
@@ -73,7 +74,7 @@ final class TaskStore extends SQLiteOpenHelper {
     }
     Job next(){
         SQLiteDatabase db=getWritableDatabase();
-        try(Cursor c=db.rawQuery("SELECT id,request,project,scope,model,source,checkpoint FROM task WHERE state='QUEUED' ORDER BY id LIMIT 1",null)){
+        try(Cursor c=db.rawQuery("SELECT id,request,project,scope,model,source,checkpoint,work FROM task WHERE state='QUEUED' ORDER BY id LIMIT 1",null)){
             if(!c.moveToFirst())return null;
             Job j=new Job(c);
             status(j.id,"RUNNING","");

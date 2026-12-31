@@ -20,6 +20,44 @@ abstract class AgentOrchestrator {
     abstract void save(String data);
     void outcome(String status){}
     void plan(String text){}
+    int turnLimit(){return 16;}
+    boolean privateTask(){return false;}
+    static String activitySummary(JSONArray history)throws JSONException{
+        Map<String,JSONObject> byId=new HashMap<>();
+        Set<String> files=new LinkedHashSet<>();
+        int count=0,errors=0,executed=0,passed=0;
+        for(int i=0;i<history.length();i++){
+            JSONObject row=history.getJSONObject(i);
+            String type=row.optString("type"),id=row.optString("call_id");
+            if(type.equals("function_call"))byId.put(id,row);
+            if(!type.equals("function_call_output"))continue;
+            JSONObject call=byId.remove(id);
+            if(call==null)continue;
+            String name=call.optString("name");
+            JSONObject out=new JSONObject(row.getString("output"));
+            count++;
+            if(!out.optBoolean("ok"))errors++;
+            if(name.matches("run|js|analyze")&&out.optString("result").startsWith("exit ")){
+                executed++;
+                if(out.optBoolean("ok"))passed++;
+            }
+            if(out.optBoolean("ok")&&name.matches("write|patch|transform")&&
+                    out.optString("result").startsWith("Записано • ")){
+                JSONObject args=new JSONObject(call.getString("arguments"));
+                files.add(args.optString(name.equals("transform")?"destination":"path"));
+            }
+        }
+        StringBuilder text=new StringBuilder("Вызовы • "+count+"   Ошибки • "+errors);
+        if(executed!=0)text.append("\nrun, js, analyze • exit 0 у ").append(passed).append(" из ").append(executed);
+        if(!files.isEmpty()){
+            text.append("\nЗаписано файлов • ").append(files.size());
+            for(String file:files){
+                if(text.length()>900){text.append("\n…");break;}
+                text.append("\n").append(file);
+            }
+        }
+        return text.toString();
+    }
     // Derive test evidence from paired calls, including those restored from SQLite.
     static Set<String> unverifiedRuns(JSONArray history)throws Exception{
         Map<String,JSONObject> calls=new HashMap<>();
@@ -125,7 +163,7 @@ abstract class AgentOrchestrator {
             }
         }
         boolean reminded=false;
-        for(int turn=0;turn<16;turn++){
+        for(int turn=0;turn<turnLimit();turn++){
             guard();
             updateGoal(history,false);
             compact(history);
@@ -153,7 +191,16 @@ abstract class AgentOrchestrator {
             if(calls.isEmpty()){
                 if(answer.length()==0)throw new Failure("Модель не вернула результат.");
                 Set<String> pending=unverifiedRuns(history);
-                if(!pending.isEmpty()&&!reminded&&turn<15){
+                if(privateTask()&&pending.isEmpty()&&!reminded&&turn+1<turnLimit()&&observedStatus(history).equals("REVIEW")){
+                    reminded=true;
+                    record("Последний шаг не удался. Запрашиваю другой способ.");
+                    history.put(new JSONObject().put("role","developer").put("content",
+                        "Последний шаг не подтверждён. Если возможно, исправь параметры или выбери другой разрешённый способ. "+
+                        "Не повторяй отклонённое действие. Если задача заблокирована, опиши ограничение."));
+                    save(history.toString());
+                    continue;
+                }
+                if(!pending.isEmpty()&&!reminded&&turn+1<turnLimit()){
                     reminded=true;
                     record("Остались неподтверждённые запуски • "+pending.size());
                     history.put(new JSONObject().put("role","developer").put("content",
@@ -169,7 +216,8 @@ abstract class AgentOrchestrator {
                 String notice=status.equals("ANSWER")?"Инструменты не запускались. ":
                     !pending.isEmpty()?"Проверка не завершена • "+pending+". ":
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
-                return notice+"Ответ модели • "+answer;
+                String report=privateTask()?activitySummary(history)+"\n\n":"";
+                return report+notice+"Ответ модели • "+answer;
             }
             if(answer.length()>0){record("План • "+answer);plan(answer.toString());}
             for(JSONObject call:calls){
@@ -183,7 +231,7 @@ abstract class AgentOrchestrator {
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String value=invoke(name,args);
                     record(value.substring(0,Math.min(4000,value.length())));
-                    result.put("ok",!name.matches("js|run|analyze")||value.startsWith("exit 0 "))
+                    result.put("ok",name.equals("transform")?!value.startsWith("exit "):!name.matches("js|run|analyze")||value.startsWith("exit 0 "))
                         .put("result",value.substring(0,Math.min(12000,value.length())))
                         .put("truncated",value.length()>12000);
                 }catch(InterruptedException ex){throw ex;}

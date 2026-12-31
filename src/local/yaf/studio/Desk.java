@@ -203,7 +203,7 @@ public class Desk extends Activity {
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12.4",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ text(body,"YafGpt    Studio   /   0.12.5",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
  HorizontalScrollView nav=new HorizontalScrollView(this);
  LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
@@ -230,6 +230,7 @@ public class Desk extends Activity {
  input=new EditText(this);input.setTextSize(16);input.setHint("Что нужно сделать?");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
  LinearLayout send=row(body);accent(button(send,"Выполнить",v->submit(input.getText().toString().trim())));
  button(send,"Стоп",v->stop());
+ button(body,"Автономно в отдельной папке",v->autonomous());
  steerButton=button(body,"Уточнить текущую задачу",v->{
     Engine engine=Engine.live;
     long id=engine==null?0:engine.steeringId;
@@ -292,7 +293,7 @@ public class Desk extends Activity {
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
- text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. Результаты инструментов и ответы в Telegram требуют отдельного согласия. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
+ text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. В обычном режиме передача результатов подтверждается отдельно. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
@@ -340,6 +341,62 @@ public class Desk extends Activity {
  }).setNegativeButton("Отмена",null).show();}
  void stop(){Engine e=Engine.live;if(e!=null)e.shutdown();}
  void launch(String s){if(s.length()>32000){toast("До 32 000 символов");return;}select(0);startForegroundService(new Intent(this,Engine.class).putExtra("task",s));}
+ void autonomous(){
+    String request=input.getText().toString().trim();
+    if(request.isEmpty()||request.startsWith("/")||request.startsWith("#")||request.length()>32000){
+        toast("Опиши задачу обычными словами");return;
+    }
+    if(!prefs.contains("oauth")){login();return;}
+    if(prefs.getInt("policy",1)!=2){toast("Для автономной задачи выбери расширенный доступ");policy();return;}
+    String project=prefs.getString("project","Studio");
+    LinearLayout options=panel(false);
+    EditText files=new EditText(this);
+    add(options,files);
+    button(options,"Выбрать файлы проекта",v->{
+        new Thread(()->{
+            try{
+                List<String> all=new Workspace(getFilesDir(),project).files();
+                String[] names=all.toArray(new String[0]);
+                runOnUiThread(()->{
+                    if(visible!=this||!files.isAttachedToWindow())return;
+                    if(names.length==0){toast("Проект пуст. Можно начать без файлов.");return;}
+                    Set<String> initial=new HashSet<>(Arrays.asList(files.getText().toString().split("\n")));
+                    boolean[] chosen=new boolean[names.length];
+                    for(int i=0;i<names.length;i++)chosen[i]=initial.contains(names[i]);
+                    new AlertDialog.Builder(this).setTitle("Копии • до 8 файлов")
+                        .setMultiChoiceItems(names,chosen,(box,i,checked)->chosen[i]=checked)
+                        .setNegativeButton("Отмена",null).setPositiveButton("Выбрать",(box,index)->{
+                            List<String> selected=new ArrayList<>();
+                            for(int i=0;i<names.length;i++)if(chosen[i])selected.add(names[i]);
+                            if(selected.size()>8){toast("Выбери до 8 файлов");return;}
+                            files.setText(android.text.TextUtils.join("\n",selected));
+                        }).show();
+                });
+            }catch(Exception ex){runOnUiThread(()->toast("Не удалось прочитать проект"));}
+        }).start();
+    });
+    files.setHint("Необязательно • пути файлов проекта, по одному в строке");
+    files.setMinLines(2);files.setMaxLines(5);files.setGravity(Gravity.TOP);
+    files.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4100)});
+    new AlertDialog.Builder(this).setTitle("Одна задача • "+project)
+        .setMessage("До 40 ходов или 30 минут. Агент сможет читать и менять копии файлов, запускать изолированный QuickJS и передавать OpenAI запрос, правила, содержимое копий и вывод без новых подтверждений. Не добавляй секреты.\n\nДо 8 файлов UTF-8 по 128 КиБ. ZIP останется в Studio. Отзыв — Стоп.")
+        .setView(options).setNegativeButton("Отмена",null).setPositiveButton("Разрешить и запустить",(d,i)->{
+            String paths=files.getText().toString();
+            new Thread(()->{
+                try{
+                    String key=TaskSpace.create(getFilesDir(),project,paths);
+                    runOnUiThread(()->{
+                        if(visible!=this||!project.equals(prefs.getString("project","Studio"))){
+                            toast("Экран или проект изменился. Задача не запущена.");return;
+                        }
+                        startForegroundService(new Intent(this,Engine.class).setAction("workspace")
+                            .putExtra("work",key).putExtra("project",project).putExtra("task",request));
+                        if(request.equals(input.getText().toString().trim()))input.setText("");
+                    });
+                }catch(Exception ex){runOnUiThread(()->toast("Не удалось скопировать файлы. Проверь пути, кодировку и размер."));}
+            }).start();
+        }).show();
+ }
  void submit(String s){
     if(s.isEmpty()||s.startsWith("#")||s.length()>32000){toast("Проверь запрос");return;}
     input.setText("");launch(s);

@@ -14,3 +14,12 @@ gcc -shared -fPIC -O1 -DCONFIG_VERSION='"2025-09-13"' -D_GNU_SOURCE -I"$JAVA_HOM
 javac -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,ExportStore,LocalProgram}.java tests/NativeChecks.java
 timeout 45 java -cp "$d" local.yaf.studio.NativeChecks "$d"
 unzip -t out/verified-demo.zip
+jar=${JSON_JAR:-$d/json.jar}
+if [ ! -f "$jar" ];then
+    jar="$d/json.jar"
+    curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20250107/json-20250107.jar -o "$jar"
+fi
+echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | sha256sum -c -
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{AgentOrchestrator,TaskSpace}.java tests/TaskSpaceChecks.java
+timeout 45 java -cp "$jar:$d" local.yaf.studio.TaskSpaceChecks "$d"
+unzip -t out/task-space.zip

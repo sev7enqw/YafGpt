@@ -116,6 +116,19 @@ public class Engine extends Service {
  }else if("resume".equals(i.getAction())){
     if(!store.resume(i.getLongExtra("id",-1),prefs))record("Возобновление недоступно. Проверь проект и статус.");
     pump();
+ }else if("workspace".equals(i.getAction())){
+    String key=i.getStringExtra("work");
+    TaskSpace.validate(key);
+    if(!prefs.getString("project","Studio").equals(i.getStringExtra("project"))||
+       !prefs.contains("oauth")||prefs.getInt("policy",1)!=2||s==null||s.trim().isEmpty()||
+       s.length()>32000||s.trim().startsWith("/")||s.trim().startsWith("#")){
+        message("Изменились условия запуска. Проверь проект, режим доступа и вход.");
+    }else{
+        long task=store.add(s,"",prefs,key);
+        grants.put(task,SystemClock.elapsedRealtime()+TaskSpace.TTL);
+        message("В очереди • автономная задача #"+task);
+        pump();
+    }
  }else if(s!=null)start(s,false);
  if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
  }
@@ -141,16 +154,49 @@ public class Engine extends Service {
  synchronized boolean steer(long id,String message){
     return id>0&&steeringId==id&&!off&&live==this&&store.steer(id,message);
  }
+ final Map<Long,Long> grants=new HashMap<>();
+ long deadline;
+ void checkTaskGrant()throws Exception{
+    broker.scope();
+    if(job.work.isEmpty()||!TaskSpace.validGrant(SystemClock.elapsedRealtime(),deadline,remote,prefs.getInt("policy",1)))
+        throw new InterruptedException("Grant expired");
+ }
+ void activateTask()throws Exception{
+    if(remote||prefs.getInt("policy",1)!=2||!prefs.contains("oauth"))
+        throw new Cloud.Issue("Требуется расширенный доступ и вход в ChatGPT.");
+    Long first;
+    synchronized(this){first=grants.remove(job.id);}
+    deadline=first==null?0:first;
+    if(deadline<=SystemClock.elapsedRealtime()){
+        if(!"once".equals(waitFor("Продолжить автономную задачу #"+job.id+"?\n"+job.request+
+            "\nДо 30 минут. Разрешить работу с копиями, запуск QuickJS и передачу истории и результатов OpenAI?",true,"#once")))
+            throw new InterruptedException();
+        deadline=SystemClock.elapsedRealtime()+TaskSpace.TTL;
+    }
+    checkTaskGrant();
+    record("Доступ задачи #"+job.id+" • отдельная область, QuickJS, обмен с OpenAI");
+ }
  String process(String s)throws Exception{
  if(s.equals("#login")&&!remote){state("Вход в ChatGPT");Cloud.login(this);return "Вход подтверждён.";}
  broker.scope();
+ boolean scoped=!job.work.isEmpty();
+ if(scoped)activateTask();
  String raw=s.trim();
  if(!raw.startsWith("/")&&!prefs.contains("oauth")&&job.checkpoint==null)raw=Navigation.route(s);
  ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
     if(remote)broker.approve("Отправить задачу из Telegram в OpenAI?",s,false,true);
     if(!remote)steeringId=job.id;
-    try{return new AgentOrchestrator(job.model,job.checkpoint,provider()){
+    AgentOrchestrator.Provider backend=provider();
+    try{
+    String answer=new AgentOrchestrator(job.model,job.checkpoint,(m,h,t)->{
+        if(scoped)checkTaskGrant();
+        JSONArray response=backend.turn(m,h,t);
+        if(scoped)checkTaskGrant();
+        return response;
+    }){
+        boolean privateTask(){return scoped;}
+        int turnLimit(){return scoped?TaskSpace.TURNS:super.turnLimit();}
         void outcome(String status){modelOutcome=status;}
         boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
             synchronized(Engine.this){
@@ -168,10 +214,24 @@ public class Engine extends Service {
         void state(String msg){Engine.this.state(msg);}
         void save(String data){store.checkpoint(job.id,data);}
         boolean share(String name,String value)throws Exception{
+            // The observation is saved locally first. The next provider turn checks consent again.
+            if(scoped)return TaskSpace.allows(name);
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
         }
-    }.run(s);}finally{steeringId=0;}
+    }.run(s);
+    if(scoped&&!tools.w.files().isEmpty()){
+        checkTaskGrant();
+        store.begin(job.id,"Архив копий");
+        ExportStore.Result<String> zip=TaskSpace.archive(getFilesDir(),job.project,tools.w,this::guard);
+        android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".exports",zip.local);
+        Artifacts.remember(this,uri,"application/zip");
+        String label="Локальный ZIP • "+zip.local.getName()+" • "+zip.size+" Б";
+        record(label);
+        answer=label+"\n"+answer;
+    }
+    return answer;
+    }finally{steeringId=0;}
  }
  if(raw.startsWith("/plan\n"))return executePlan(raw);
  String[] words=raw.split("\\s+",2);
@@ -252,7 +312,7 @@ public class Engine extends Service {
         else if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
     }catch(AgentOrchestrator.Failure ex){
         result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")||result.startsWith("Лимит модели")?"LIMIT":"FAILED";
-    }catch(InterruptedException ex){result="Остановлено";status="PAUSED";}
+    }catch(InterruptedException ex){result=(!j.work.isEmpty()&&deadline<=SystemClock.elapsedRealtime())?"Истёк доступ. Продолжи задачу из истории.":"Остановлено";status="PAUSED";}
     catch(ResponsesStream.InterruptedStream ex){
         result="Поток модели оборвался до завершения. Продолжи задачу из истории.";status="PAUSED";
     }catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){

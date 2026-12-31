@@ -9,7 +9,7 @@ final class ToolRegistry {
     final Map<String,String[]> tools=new LinkedHashMap<>();
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
-        w=new Workspace(e.getFilesDir(),e.job.project);
+        w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
         add("environment");add("import_text","source","destination");add("apps");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
@@ -18,6 +18,7 @@ final class ToolRegistry {
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
         add("note","text");add("join","paths");add("zip","paths");add("photos","month");add("scene","month","query");
         add("movie","paths","title","subtitles");add("ask","question");
+        if(!e.job.work.isEmpty())tools.keySet().removeIf(tool->!TaskSpace.allows(tool));
     }
     void add(String name,String... keys){tools.put(name,keys);}
     JSONObject environment()throws JSONException{
@@ -55,7 +56,7 @@ final class ToolRegistry {
             list.put(new JSONObject().put("type","function").put("name",t.getKey()).put("parameters",schema).put("strict",true));
         }
         return new JSONArray().put(new JSONObject().put("type","namespace").put("name","studio")
-            .put("description","Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF")).put("tools",list));
+            .put("description",!e.job.work.isEmpty()?"Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.":"Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF")).put("tools",list));
     }
     JSONObject parse(String op,String arg)throws Exception{
         String[] fields=tools.get(op);
@@ -74,6 +75,22 @@ final class ToolRegistry {
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
         for(String key:keys)if(!(a.opt(key) instanceof String))throw new IllegalArgumentException();
         String arg=keys.length==0?"":a.getString(keys[0]);
+        if(!e.job.work.isEmpty()){
+            e.checkTaskGrant();
+            if(!TaskSpace.allows(name))throw new Cloud.Issue("Вне рабочей области задачи.");
+            if(name.equals("ask"))return e.waitFor("Ответ будет передан OpenAI. Не указывай секреты.\n"+arg,false,"");
+            String id=UUID.randomUUID().toString();
+            e.state("Выполняю "+name);
+            e.record("Инструмент • "+name+" • "+id+"\n"+a.toString());
+            try{
+                return TaskSpace.execute(w,name,arg,keys.length>1?a.getString(keys[1]):"",
+                    keys.length>2?a.getString(keys[2]):"",code->Sandbox.execute(e,code),
+                    ()->{e.checkTaskGrant();e.store.begin(e.job.id,name+" "+id);});
+            }catch(java.io.IOException ex){
+                if(ex instanceof Cloud.Issue)throw ex;
+                throw new Cloud.Issue("Проверь дерево, путь, точность фрагмента и размер данных. Причина • "+ex.getClass().getSimpleName());
+            }
+        }
         if(e.remote&&name.matches("js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
         if(name.equals("open")){
             if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");

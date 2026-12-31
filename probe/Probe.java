@@ -18,6 +18,40 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("workspace".equals(getIntent().getStringExtra("suite"))){
+                    String project="Private"+System.currentTimeMillis();
+                    Workspace parent=new Workspace(getFilesDir(),project);
+                    parent.write("data.csv","2,3,7");
+                    parent.write("never.txt","PRIVATE_MARKER");
+                    String key=TaskSpace.create(getFilesDir(),project,"data.csv");
+                    SharedPreferences prefs=getSharedPreferences("studio",0);
+                    if(prefs.contains("oauth"))throw new IOException("Lab requires signed-out device");
+                    // Local fixture marker, never used for inference. Scripted overrides provider().
+                    prefs.edit().putString("oauth","lab").putInt("policy",2).remove("tree")
+                        .putString("project",project).commit();
+                    try{
+                        startForegroundService(new Intent(this,Scripted.class).setAction("workspace")
+                            .putExtra("work",key).putExtra("project",project).putExtra("task","Compute product"));
+                        boolean background=false;
+                        for(int i=0;i<600;i++){
+                            Thread.sleep(500);
+                            if(Engine.busy&&!background){
+                                background=true;
+                                runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)));
+                            }
+                            if(!Engine.question.isEmpty())throw new IOException("unexpected approval");
+                            if(!Engine.busy&&Engine.history().contains("Compute product"))break;
+                        }
+                        String log=Engine.history();
+                        Log.i("YafTest",log);
+                        Workspace child=TaskSpace.open(getFilesDir(),key);
+                        if(!log.contains("TASK PASS")||log.contains("PRIVATE_MARKER")||!log.contains("Локальный ZIP")||
+                           !child.read("product.txt").trim().equals("42")||parent.files().size()!=2)
+                            throw new IOException("task verification failed");
+                        Log.i("YafTest","PASS task scope, no extra approvals, output 42, original intact, ZIP");
+                    }finally{prefs.edit().remove("oauth").commit();}
+                    return;
+                }
                 if("device".equals(getIntent().getStringExtra("suite"))){
                     getSharedPreferences("studio",0).edit().putInt("policy",2).remove("tree")
                         .putString("project","Device"+System.currentTimeMillis()).commit();
@@ -86,6 +120,25 @@ public class Probe extends Activity {
         AgentOrchestrator.Provider provider(){
             return (model,history,tools)->{
                 int n=history.length()/2;
+                if(!job.work.isEmpty()){
+                    if(n==0){
+                        JSONArray schema=tools.getJSONObject(0).getJSONArray("tools");
+                        for(int k=0;k<schema.length();k++)
+                            if(!TaskSpace.allows(schema.getJSONObject(k).getString("name")))throw new IOException("schema");
+                        return call(n,"tree");
+                    }
+                    JSONObject prev=new JSONObject(history.getJSONObject(history.length()-1).getString("output"));
+                    String value=prev.optString("result");
+                    if(!prev.optBoolean("ok"))throw new Cloud.Issue("Probe error "+prev);
+                    if(n==1&&value.trim().equals("data.csv"))
+                        return call(n,"transform","paths","data.csv","destination","product.txt","code",
+                            "print(input['data.csv'].split(',').map(Number).reduce((a,b)=>a*b));");
+                    if(n==2)return call(n,"read","path","product.txt");
+                    if(n==3&&value.trim().equals("42"))
+                        return new JSONArray().put(new JSONObject().put("type","message").put("content",
+                            new JSONArray().put(new JSONObject().put("text","TASK PASS"))));
+                    throw new Cloud.Issue("Unexpected fixture value");
+                }
                 if(n==0)return call(n,"list");
                 JSONObject observation=new JSONObject(history.getJSONObject(history.length()-1).getString("output"));
                 String result=observation.optString("result");
