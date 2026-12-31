@@ -75,7 +75,7 @@ final class TaskStore extends SQLiteOpenHelper {
             try{row.put("checkpoint",AgentOrchestrator.initial(s,prefs.getString("instructions/"+project,"")).toString());}
             catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
         }
-        row.put("model",Engine.models[Math.min(1,prefs.getInt("model",0))]);
+        row.put("model",Engine.selected(prefs));
         row.put("state","QUEUED");row.put("created",System.currentTimeMillis());
         long id=getWritableDatabase().insertOrThrow("task",null,row);
         changes.incrementAndGet();

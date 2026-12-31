@@ -101,11 +101,11 @@ class Cloud {
  static JSONArray infer(SharedPreferences prefs,String model,JSONArray history,JSONArray tools,String instructions)throws Exception{
  String key=Credentials.access(prefs);
  JSONObject catalog=json(API+"/models",null,key,false);
- if(!ResponsesStream.available(catalog,model))throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
- JSONObject body=Requests.body(model,history,instructions);
+ if(!new ModelList(catalog).accepts(model))throw new Issue("Эта модель недоступна на аккаунте. Выбери другую.");
+ JSONObject body=Requests.body(ModelList.id(model),ModelList.effort(model),history,instructions);
  if(tools!=null)body.put("tools",tools);
  try(BufferedReader r=open(API+"/responses",body.toString(),key,false)){
- return ResponsesStream.read(r,model);
+ return ResponsesStream.read(r,ModelList.id(model));
  }
  }
 }

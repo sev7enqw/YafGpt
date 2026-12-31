@@ -9,6 +9,9 @@ public class Engine extends Service {
  static volatile Engine live;
  static volatile String question="",draft="",stage="Готов к работе",pair="";
  static volatile boolean permission=false,busy=false;
+ static String selected(SharedPreferences p){
+    return p.getString("selection",models[Math.min(1,p.getInt("model",0))]);
+ }
  static final String[] models={"gpt-6.1-terra","gpt-6.2-sol"};
  static StringBuilder journal=new StringBuilder(),chat=new StringBuilder();
  static synchronized String conversation(){return chat.toString();}
@@ -92,22 +95,26 @@ public class Engine extends Service {
  }
  public synchronized int onStartCommand(Intent i,int flags,int id){
  if(i==null||"stop".equals(i.getAction())){shutdown();return START_NOT_STICKY;}
- if(off)return START_NOT_STICKY;
+ if(off){ack(i,0);return START_NOT_STICKY;}
  lastStart=id;
  if(idleStop!=null)handler.removeCallbacks(idleStop);
  accepting++;
  intake.execute(()->{
     synchronized(Engine.this){
         accepting--;
-        if(off||live!=Engine.this)return;
+        if(off||live!=Engine.this){ack(i,0);return;}
         try{dispatch(i,id);}
         catch(RuntimeException ex){
-            message("Не удалось поставить задачу в очередь.");record("Не удалось поставить задачу в очередь • "+ex.getClass().getSimpleName());
+            ack(i,0);message("Не удалось поставить задачу в очередь.");record("Не удалось поставить задачу в очередь • "+ex.getClass().getSimpleName());
             if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
         }
     }
  });
  return START_NOT_STICKY;
+ }
+ void ack(Intent i,int result){
+    ResultReceiver receipt=i.getParcelableExtra("receipt");
+    if(receipt!=null)receipt.send(result,null);
  }
  void dispatch(Intent i,int id){
  String s=i.getStringExtra("task");
@@ -131,15 +138,22 @@ public class Engine extends Service {
         message("В очереди • автономная задача #"+task);
         pump();
     }
- }else if(s!=null)start(s,false,thread);
+ }else if(s!=null)ack(i,start(s,false,thread)?1:0);
  if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
  }
  synchronized void shutdown(){off=true;if(store!=null)store.recover();handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  public void onTimeout(int id,int type){shutdown();}
- public void onDestroy(){off=true;intake.shutdownNow();if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
+ public void onDestroy(){off=true;intake.shutdown();if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
  void guard()throws InterruptedException{if(off||Thread.currentThread().isInterrupted()||live!=this)throw new InterruptedException();}
+ volatile String steps="";
  void record(String s){if(!off&&live==this){log(s);TaskStore.Job current=job;
- if(current!=null&&Thread.currentThread()==active)store.event(current.id,s.substring(0,Math.min(s.length(),8000)));}}
+ if(current!=null&&Thread.currentThread()==active){
+    if(s.startsWith("Сводка • ")||s.startsWith("Инструмент • ")||s.startsWith("План • ")||s.startsWith("QuickJS • ")||s.startsWith("Шаг ")){
+        String next=steps+s.substring(0,Math.min(s.length(),1200))+"\n";
+        steps=next.substring(Math.max(0,next.length()-10000));
+    }
+    store.event(current.id,s.substring(0,Math.min(s.length(),8000)));
+ }}}
  void state(String s){if(off||live!=this)return;stage=s;nm.notify(12,notice(s,true));}
  String waitFor(String text,boolean consent,String raw)throws Exception{
  guard();synchronized(this){response.clear();approval++;draft=raw;permission=consent;question=text;}
@@ -219,6 +233,8 @@ public class Engine extends Service {
         boolean share(String name,String value)throws Exception{
             // The observation is saved locally first. The next provider turn checks consent again.
             if(scoped)return TaskSpace.allows(name);
+            broker.scope();
+            if(AutoPolicy.share(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),name))return true;
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
         }
@@ -254,7 +270,7 @@ public class Engine extends Service {
     String message=(remote?"Telegram • ":"")+"Готово шагов "+completed+" из "+plan.steps.size()+
         ". "+(completed==plan.steps.size()?"Проверить последний файл?":"Выполнить с шага "+(completed+1)+"?")+
         " $prev означает предыдущий результат. Готовые файлы сохранятся при остановке.\n"+raw;
-    if(!"once".equals(waitFor(message,true,"#once")))throw new Cloud.Issue("План отменён.");
+    if((remote||prefs.getInt("policy",1)!=2)&&!"once".equals(waitFor(message,true,"#once")))throw new Cloud.Issue("План отменён.");
     broker.scope();
     if(saved!=null)files.restore(saved);
     if(plan.video)foreground(true);
@@ -305,7 +321,7 @@ public class Engine extends Service {
  void perform(){
     TaskStore.Job j=job;
     String result,status="COMPLETED";
-    currentPlan="";modelOutcome=null;
+    steps="";currentPlan="";modelOutcome=null;
     try{
         guard();
         message((remote?"Telegram":"Вы")+"   ·   #"+j.id+"\n"+j.request.substring(0,Math.min(500,j.request.length())));

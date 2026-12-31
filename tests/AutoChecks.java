@@ -1,0 +1,43 @@
+package local.yaf.studio;
+import java.io.*;
+import java.util.zip.*;
+import org.json.*;
+
+public class AutoChecks {
+    static void check(boolean test){if(!test)throw new AssertionError();}
+    public static void main(String[] args)throws Exception{
+        for(String name:"js run transform patch write pack photos inspect".split(" ")){
+            check(AutoPolicy.local(2,false,name));
+            check(!AutoPolicy.local(2,true,name));
+            check(!AutoPolicy.local(1,false,name));
+            check(!AutoPolicy.local(0,false,name));
+        }
+        for(String name:"undo scene share_text share_result search_app view_result unknown".split(" "))
+            check(!AutoPolicy.local(2,false,name));
+        for(String name:"photos apps inspect archive_info movie list find ask app_support unknown".split(" "))
+            check(!AutoPolicy.share(2,false,true,name));
+        check(AutoPolicy.share(2,false,true,"read"));
+        check(!AutoPolicy.share(2,true,true,"read"));
+        check(!AutoPolicy.share(2,false,false,"read"));
+        check(!AutoPolicy.share(1,false,true,"read"));
+        ModelList m=new ModelList(new JSONObject("{models:[{slug:'small'},{slug:'big',supported_reasoning_levels:[{effort:'high'},{effort:'low'}]},{id:'private',visibility:'hide'}]}"));
+        check(m.options.size()==2&&m.accepts("small")&&!m.accepts("small|low"));
+        check(m.accepts("big|high")&&!m.accepts("big|xhigh")&&m.options.get("big").get(1).equals("low"));
+        check(new ModelList(new JSONObject("{data:[{id:'m'}]}")).accepts("m|"));
+        check(PublicSearch.url("images","x&host=bad").contains("x%26host%3Dbad"));
+        try{PublicSearch.host("other");throw new AssertionError();}catch(IllegalArgumentException expected){}
+        String found=PublicSearch.parse("articles",new JSONObject("{query:{search:[{title:'A',pageid:123,snippet:'<b>X</b>'}]}}"));
+        check(found.contains("curid=123")&&!found.contains("<b>"));
+        File f=new File(args[0],"test.apk");
+        try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(f))){
+            for(String name:new String[]{"AndroidManifest.xml","classes.dex","classes2.dex","lib/arm64-v8a/libtest.so","assets/test","res/a","../outside"}){
+                zip.putNextEntry(new ZipEntry(name));zip.write(42);zip.closeEntry();
+            }
+        }
+        JSONObject info=ArchiveInfo.inspect(f);
+        check(info.getInt("entries")==7&&info.getInt("dexFiles")==2&&info.getBoolean("androidManifest"));
+        check(info.getInt("nativeLibraries")==1&&info.getJSONArray("abis").getString(0).equals("arm64-v8a"));
+        check(!new File(args[0],"outside").exists());
+        System.out.println("PASS Auto access, consent boundaries, model list and effort, APK inventory, public search");
+    }
+}

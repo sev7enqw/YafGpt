@@ -32,6 +32,7 @@ final class AppReport {
         Uri placeholder=Uri.parse("content://"+c.getPackageName()+".exports/sample");
         return new JSONObject().put("package",pkg).put("mime",mime)
             .put("view",accepts(c,pkg,new Intent(Intent.ACTION_VIEW).setDataAndType(placeholder,mime)))
+            .put("search",accepts(c,pkg,new Intent(Intent.ACTION_SEARCH)))
             .put("sendToApp",accepts(c,pkg,new Intent(Intent.ACTION_SEND).setType(mime)))
             .put("edit",accepts(c,pkg,new Intent(Intent.ACTION_EDIT).setDataAndType(placeholder,mime)))
             .put("evidence","PackageManager default matches only; no launch, access grant or file transfer");

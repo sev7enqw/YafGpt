@@ -1,0 +1,19 @@
+<resources>
+ <style name="Studio" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:colorAccent">#ededed</item>
+  <item name="android:alertDialogTheme">@style/Sheet</item>
+ </style>
+ <style name="Sheet" parent="android:style/Theme.Material.Dialog.Alert">
+  <item name="android:windowBackground">@drawable/surface</item>
+  <item name="android:buttonBarButtonStyle">@style/SheetAction</item>
+  <item name="android:colorAccent">#eeeeee</item>
+  <item name="android:textColorPrimary">#f6f6f6</item>
+  <item name="android:colorControlHighlight">#22ffffff</item>
+ </style>
+ <style name="SheetAction" parent="android:style/Widget.Material.Button.Borderless">
+  <item name="android:textAllCaps">false</item>
+  <item name="android:textColor">#f6f6f6</item>
+  <item name="android:textSize">15sp</item>
+  <item name="android:paddingHorizontal">16dp</item>
+ </style>
+</resources>

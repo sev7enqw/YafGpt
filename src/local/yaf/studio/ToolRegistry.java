@@ -10,7 +10,8 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
-        add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("read_many","paths");add("write","path","text");
+        add("share_result","label");add("share_text","label","text");add("search_app","label","query");
+        add("public_search","source","query");add("archive_info","path");add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("read_many","paths");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
@@ -42,9 +43,9 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("view_result|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("view_result|share_result|share_text|search_app|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("import_text|copy|jpg|mute|join|zip|unpack|movie"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("archive_info|import_text|copy|jpg|mute|join|zip|unpack|movie"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -68,7 +69,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("environment|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("environment|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -91,10 +92,19 @@ final class ToolRegistry {
                 throw new Cloud.Issue("Проверь дерево, путь, точность фрагмента и размер данных. Причина • "+ex.getClass().getSimpleName());
             }
         }
-        if(e.remote&&name.matches("view_result|inspect|app_support|js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
-        if(name.equals("view_result")){
-            e.record("Инструмент • view_result • "+UUID.randomUUID());
-            return AppCapabilities.view(e,arg);
+        if(e.remote&&name.matches("view_result|share_result|share_text|search_app|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(name.matches("view_result|share_result|share_text|search_app")){
+            e.record("Инструмент • "+name+" • "+UUID.randomUUID());
+            return AppCapabilities.deliver(e,arg,name,keys.length==1?null:a.getString(keys[1]));
+        }
+        if(name.equals("public_search")){
+            String query=a.getString("query");
+            PublicSearch.url(arg,query);
+            e.broker.approve("Передать запрос "+PublicSearch.host(arg)+"?",arg+" • "+query,false,true);
+            e.record("Инструмент • public_search • "+UUID.randomUUID());
+            e.state("Поиск · "+PublicSearch.host(arg));
+            try{return PublicSearch.run(arg,query);}
+            catch(java.io.IOException failed){throw new Cloud.Issue("Поиск Wikimedia недоступен. Результат не получен.");}
         }
         if(name.equals("open")){
             if(e.prefs.getInt("policy",1)==0)throw new Cloud.Issue("Только чтение.");
@@ -119,7 +129,7 @@ final class ToolRegistry {
         if(name.equals("app_support"))AppFacts.mime(a.getString("mime"));
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
-        if(localQuery)e.broker.scope();
+        if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
         else e.broker.approve("/"+name,detail,write,name.matches("import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
@@ -140,11 +150,12 @@ final class ToolRegistry {
                 e.store.begin(e.job.id,name+" "+call);
                 return w.write("notes/"+call+".txt",arg);
             }
-            if(name.matches("import_text|copy|jpg|mute|join|zip|unpack|movie"))
+            if(name.matches("archive_info|import_text|copy|jpg|mute|join|zip|unpack|movie"))
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
         switch(name){
+            case "archive_info":return new Files(e).inspectArchive(arg);
             case "environment":return environment().toString(2);
             case "import_text":return new Files(e).importText(w,arg,a.getString("destination"));
             case "inspect":return AppReport.snapshot(e,pkg).toString(2);

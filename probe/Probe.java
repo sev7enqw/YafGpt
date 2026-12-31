@@ -59,7 +59,9 @@ public class Probe extends Activity {
         if(desk==null)throw new IOException("No Desk");
         Thread.sleep(2500);
         renderFixture(desk,"home.png");
-        ui(()->{desk.input.setText("Покажи файлы");desk.chat.send.performClick();return true;});
+        ui(()->{desk.input.setText("Покажи файлы");desk.chat.send.performClick();
+            if(desk.chat.feed.getChildCount()!=1||desk.chat.pending.size()!=1)throw new IOException("late bubble");
+            Log.i("YafTest","PASS bubble inserted synchronously before service receipt");return true;});
         for(int i=0;i<400;i++){
             Thread.sleep(500);
             if(!Engine.busy&&ui(()->desk.chat.feed.getChildCount()>=3))break;
@@ -73,6 +75,38 @@ public class Probe extends Activity {
         ui(()->{desk.chat.switchTo(id);return true;});
         for(int i=0;i<200&&!ui(()->desk.chat.feed.getChildCount()>=3);i++)Thread.sleep(500);
         if(!ui(()->desk.input.getText().toString().equals("draft")&&desk.chat.feed.getChildCount()>=3))throw new IOException("draft");
+        ModelSheet sheet=ui(()->{
+            ModelSheet picker=new ModelSheet(desk);
+            picker.dialog.show();
+            picker.dialog.getWindow().setLayout(-1,desk.chat.root.getHeight()*4/5);
+            picker.populate(new ModelList(new JSONObject("{models:[{slug:'test-mini'},{slug:'test-model',supported_reasoning_efforts:['low','medium','high']},{slug:'test-plus'}]}")));
+            picker.choices.getChildAt(1).performClick();
+            picker.slider.setProgress(3);picker.update(3);
+            return picker;
+        });
+        Thread.sleep(2000);
+        ui(()->{
+            if(sheet.body.getHeight()<=0||sheet.models.getProgress()!=1)throw new IOException("model layout");
+            android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(sheet.body.getWidth(),sheet.body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+            sheet.body.draw(new android.graphics.Canvas(b));
+            try(OutputStream out=openFileOutput("picker.png",MODE_PRIVATE)){b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}
+            b.recycle();
+            sheet.save.performClick();
+            if(!"test-model|high".equals(Engine.selected(local)))throw new IOException("model");
+            local.edit().remove("selection").apply();
+            desk.autoMode(true);
+            desk.submit("/write auto21.js\nprint(21)");
+            return true;
+        });
+        for(int i=0;i<200;i++){
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(new File(w.root.toFile(),"auto21.js").exists()&&!Engine.busy)break;
+            Thread.sleep(500);
+        }
+        if(!"print(21)".equals(w.read("auto21.js")))throw new IOException("auto");
+        ui(()->{desk.resetRules();return true;});
+        if(local.getBoolean("allow/projectContext",false))throw new IOException("revoke");
+        Log.i("YafTest","PASS model selection, Auto write, revoke");
         Log.i("YafTest","PASS Desk submit, persisted feed, new chat and restored draft");
     }
     public void onCreate(Bundle b){

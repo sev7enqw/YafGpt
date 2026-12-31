@@ -18,3 +18,5 @@ javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/AppFacts.java t
 java -cp "$d:$jar" local.yaf.studio.AppFactsChecks "$d"
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" tests/ChatChecks.java
 java -cp "$d:$jar" local.yaf.studio.ChatChecks "$d"
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{AutoPolicy,ModelList,ArchiveInfo,PublicSearch}.java tests/AutoChecks.java
+java -cp "$d:$jar" local.yaf.studio.AutoChecks "$d"

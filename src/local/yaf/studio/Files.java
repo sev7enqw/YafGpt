@@ -53,6 +53,24 @@ class Files {
     }
     return Movie.render(e,uris,title,captions);
  }
+ String inspectArchive(String name)throws Exception{
+    if(!name.toLowerCase(java.util.Locale.ROOT).matches(".+[.](apk|zip)"))throw new Cloud.Issue("Нужен APK или ZIP.");
+    Uri uri=scan("/archive_info").get(name);
+    if(uri==null)throw new Cloud.Issue("Архив не найден.");
+    File temp=File.createTempFile("directory-", ".zip",e.getCacheDir());
+    try{
+        try(InputStream in=cr.openInputStream(uri);OutputStream out=new FileOutputStream(temp)){
+            if(in==null)throw new IOException();
+            byte[] buf=new byte[32768];int total=0,n;
+            while((n=in.read(buf))!=-1){
+                e.guard();total+=n;
+                if(total>64*1024*1024)throw new Cloud.Issue("Архив больше 64 МиБ.");
+                out.write(buf,0,n);
+            }
+        }
+        return ArchiveInfo.inspect(temp).toString(2);
+    }finally{temp.delete();}
+ }
  TreeMap<String,Uri> scan(String op)throws Exception{
  TreeMap<String,Uri> docs=new TreeMap<>();HashSet<String> duplicates=new HashSet<>();
  if(!op.equals("/note")){

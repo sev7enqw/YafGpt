@@ -111,7 +111,11 @@ final class ChatSurface {
         welcome.setGravity(Gravity.CENTER);welcome.setLetterSpacing(-0.025f);welcome.setTypeface(Typeface.create("sans-serif-medium",0));pad(welcome,0,15);
         empty.addView(welcome,F,W);center.addView(empty,new FrameLayout.LayoutParams(F,W,Gravity.CENTER));
         activity=label("",14,MUTED);pad(activity,21,9);main.addView(activity,F,W);
-        activity.setOnClickListener(v->d.select(3));
+        activity.setBackground(d.touch(0));activity.setOnClickListener(v->{
+            Engine e=Engine.live;
+            if(here()&&e!=null)expand("Ход работы",e.steps+"\n"+Engine.stage+(e.currentPlan.length()>1200?"\n"+e.currentPlan:""));
+            else d.select(2);
+        });
         composer=d.panel(false);pad(composer,7,6);
         GradientDrawable bg=rounded(CARD,25);bg.setStroke(px(1),0xff3b3b3b);composer.setBackground(bg);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(F,W);params.setMargins(px(12),px(5),px(12),px(12));main.addView(composer,params);
@@ -123,7 +127,7 @@ final class ChatSurface {
         icon(controls,new Mark(2,"Инструменты и доступ",v->more()));
         controls.addView(new Space(d),new LinearLayout.LayoutParams(0,1,1));
         LinearLayout chooser=row();chooser.setOnClickListener(v->chooseModel());
-        d.model=new Button(d);d.model.setAllCaps(false);d.model.setTextSize(14);d.model.setBackground(null);
+        d.model=new Button(d);d.model.setAllCaps(false);d.model.setTextSize(14);d.model.setBackground(d.touch(0));d.model.setMaxWidth(px(184));d.model.setSingleLine();d.model.setEllipsize(TextUtils.TruncateAt.END);
         d.model.setPadding(0,0,0,0);d.model.setMinWidth(0);d.model.setMinimumWidth(0);d.model.setTextColor(LIGHT);
         d.model.setOnClickListener(v->chooseModel());chooser.addView(d.model,W,px(44));chooser.addView(new Mark(7,"",null),px(24),px(24));controls.addView(chooser);
         send=new Mark(3,"Отправить",v->send());icon(controls,send);
@@ -135,9 +139,38 @@ final class ChatSurface {
         input.setText(d.prefs.getString("draft/"+thread,""));
         input.setSelection(input.length());
     }
-    void chooseModel(){
-        new AlertDialog.Builder(d).setTitle("Модель следующего запроса")
-            .setItems(Engine.models,(box,index)->d.prefs.edit().putInt("model",index).apply()).show();
+    void chooseModel(){new ModelSheet(d).show();}
+    void expand(String name,String value){
+        ScrollView scroll=new ScrollView(d);
+        TextView text=label(value,15,LIGHT);pad(text,18,14);text.setTextIsSelectable(true);scroll.addView(text);
+        AlertDialog box=new AlertDialog.Builder(d).setTitle(name).setView(scroll).setPositiveButton("Готово",null).show();
+        box.getWindow().setLayout(root.getWidth()-px(24),root.getHeight()*2/3);
+    }
+    void bubble(String query){
+        TextView user=label(query,16,LIGHT);user.setMaxWidth(Math.max(px(150),center.getWidth()*4/5));
+        user.setLineSpacing(px(2),1);user.setTextIsSelectable(true);pad(user,15,11);user.setBackground(rounded(0xff303030,20));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(W,W);p.gravity=Gravity.END;p.setMargins(0,px(14),0,px(12));feed.addView(user,p);
+    }
+    final Map<String,String[]> pending=new LinkedHashMap<>();
+    void enqueue(String s){
+        String key=UUID.randomUUID().toString(),chat=thread;
+        generation++;pending.put(key,new String[]{chat,s});
+        bubble(s);emptyState();bottom();
+        saveDraft();
+        ResultReceiver receipt=new ResultReceiver(d.h){
+            protected void onReceiveResult(int code,Bundle data){
+                if(pending.remove(key)==null||d.isDestroyed())return;
+                generation++;loaded=-1;
+                if(code!=1){
+                    if(chat.equals(thread)&&d.input.length()==0)d.input.setText(s);
+                    else d.prefs.edit().putString("draft/"+chat,s).apply();
+                    d.toast("Не удалось добавить в очередь");
+                }
+                tick();
+            }
+        };
+        try{d.startForegroundService(new Intent(d,Engine.class).putExtra("thread",chat).putExtra("task",s).putExtra("receipt",receipt));}
+        catch(RuntimeException failure){receipt.send(0,null);}
     }
     void more(){
         ArrayList<String> actions=new ArrayList<>(Arrays.asList("Автономно в отдельной папке","Приложения и диагностика","Файлы проекта","Открыть последний результат","Режим доступа","Консоль"));
@@ -182,7 +215,7 @@ final class ChatSurface {
         closeMenu();saveDraft();thread=id;generation++;loaded=-1;
         d.prefs.edit().putString(threadPref(),id).apply();
         d.input.setText(d.prefs.getString("draft/"+id,""));d.input.setSelection(d.input.length());
-        feed.removeAllViews();Photos.results=Collections.emptyList();d.refreshPhotos();
+        feed.removeAllViews();for(String[] p:pending.values())if(id.equals(p[0]))bubble(p[1]);Photos.results=Collections.emptyList();d.refreshPhotos();
         d.select(0);tick();
     }
     void select(int page){
@@ -229,7 +262,7 @@ final class ChatSurface {
     }
     TextView action(LinearLayout list,String text,View.OnClickListener tap){
         TextView t=label(text,16,LIGHT);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
-        pad(t,13,13);t.setMinHeight(px(48));t.setOnClickListener(tap);list.addView(t,F,W);return t;
+        t.setBackground(d.touch(0));pad(t,13,13);t.setMinHeight(px(48));t.setOnClickListener(tap);list.addView(t,F,W);return t;
     }
     String state(String raw){
         switch(raw){
@@ -248,6 +281,10 @@ final class ChatSurface {
             case "write":case "patch":return "Изменения";
             case "js":case "run":case "analyze":case "transform":return "Выполнение кода";
             case "apps":case "inspect":case "app_support":return "Приложения";
+            case "search_app":return "Поиск в приложении";
+            case "share_text":case "share_result":return "Передача приложению";
+            case "archive_info":return "Содержимое архива";
+            case "public_search":return "Поиск Wikimedia";
             case "open":case "view_result":return "Запуск приложения";
             case "environment":return "Устройство";
             case "pack":case "unpack":case "zip":return "Архив";
@@ -268,7 +305,8 @@ final class ChatSurface {
                     if(!chat.isEmpty())switchTo(chat);
                     d.startForegroundService(new Intent(d,Engine.class).setAction("resume").putExtra("id",id));
                 });
-                b.show();
+                AlertDialog dialog=b.show();
+                dialog.getWindow().setLayout(root.getWidth()-px(24),root.getHeight()*2/3);
             });
         }).start();
     }
@@ -314,9 +352,7 @@ final class ChatSurface {
                 item.addView(name);TextView info=label("#"+id+"   ·   "+state(raw)+"   ›",13,MUTED);info.setPadding(0,px(7),0,0);item.addView(info);
                 item.setOnClickListener(v->details(id,raw,chat));target.addView(item,F,W);continue;
             }
-            TextView user=label(query,16,LIGHT);user.setMaxWidth(Math.max(px(150),center.getWidth()*4/5));
-            user.setLineSpacing(px(2),1);user.setTextIsSelectable(true);pad(user,15,11);user.setBackground(rounded(0xff303030,20));
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(W,W);p.gravity=Gravity.END;p.setMargins(0,px(14),0,px(12));target.addView(user,p);
+            bubble(query);
             if(!raw.equals("ANSWER")||!r[5].isEmpty()){
                 TextView status=label(state(raw)+(r[5].isEmpty()?"":"   ·   "+r[5])+"   ›",13,MUTED);
                 status.setSingleLine();status.setEllipsize(TextUtils.TruncateAt.END);pad(status,3,9);
@@ -347,9 +383,10 @@ final class ChatSurface {
         String plan=active&&e!=null?e.currentPlan:"";
         activity.setVisibility(Engine.busy&&d.current==0&&Engine.question.isEmpty()?View.VISIBLE:View.GONE);
         activity.setMaxLines(3);activity.setEllipsize(TextUtils.TruncateAt.END);
-        activity.setText((active?"":"В фоне · ")+Engine.stage+"   ›"+(plan.isEmpty()?"":"\n"+plan));
+        activity.setText((active?"Ход работы  ·  ":"В фоне · ")+Engine.stage+"   ›"+(plan.isEmpty()?"":"\n"+plan));
         emptyState();
         long revision=TaskStore.changes.get();
+        if(d.current==0)for(String[] p:pending.values())if(thread.equals(p[0]))return;
         if(loading||loaded==revision||d.current!=0&&d.current!=2)return;
         boolean tasks=d.current==2;int token=generation;String key=thread,project=project();
         loading=true;

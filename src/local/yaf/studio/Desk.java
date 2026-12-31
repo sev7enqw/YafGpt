@@ -105,6 +105,39 @@ public class Desk extends Activity {
         editor.setText("");file.setText("main.js");
     }).setNegativeButton("Отмена",null).show();
  }
+ void browse(){
+    String project=prefs.getString("project","Studio");
+    new Thread(()->{
+        try{
+            Workspace workspace=new Workspace(getFilesDir(),project);
+            String[] files=workspace.files().toArray(new String[0]);
+            runOnUiThread(()->{
+                if(isDestroyed()||!project.equals(prefs.getString("project","Studio")))return;
+                if(files.length==0){toast("Проект пуст. Создай файл в редакторе или попроси агента.");return;}
+                new AlertDialog.Builder(this).setTitle(project+"  ·  "+files.length).setItems(files,(dialog,index)->{
+                    String path=files[index];
+                    String[] actions=path.endsWith(".js")?new String[]{"Открыть в редакторе","Изменения","Запустить QuickJS"}:new String[]{"Открыть в редакторе","Изменения"};
+                    new AlertDialog.Builder(this).setTitle(path).setItems(actions,(box,i)->{
+                        if(!project.equals(prefs.getString("project","Studio")))return;
+                        if(i==1){launch("/diff "+path);return;}
+                        if(i==2){launch("/run "+path);return;}
+                        new Thread(()->{
+                            try{
+                                String body=workspace.read(path);
+                                runOnUiThread(()->{
+                                    if(isDestroyed()||!project.equals(prefs.getString("project","Studio")))return;
+                                    Runnable open=()->{file.setText(path);editor.setText(body);select(3);editor.requestFocus();};
+                                    if(editor.length()==0)open.run();
+                                    else new AlertDialog.Builder(this).setTitle("Заменить текст редактора?").setMessage("Несохранённые изменения будут потеряны.").setNegativeButton("Отмена",null).setPositiveButton("Открыть",(b,k)->open.run()).show();
+                                });
+                            }catch(Exception ex){runOnUiThread(()->toast("Нужен текст UTF-8 до 128 КиБ"));}
+                        }).start();
+                    }).show();
+                }).show();
+            });
+        }catch(Exception ex){runOnUiThread(()->toast("Не удалось прочитать проект"));}
+    }).start();
+ }
  void editorPage(LinearLayout page){
     text(page,"QUICKJS   /   ЛОКАЛЬНЫЙ РЕДАКТОР",12,ACC);
     file=new EditText(this);file.setSingleLine();file.setText("main.js");add(page,file);
@@ -179,17 +212,22 @@ public class Desk extends Activity {
     }
  }
  Handler h=new Handler(Looper.getMainLooper());String shown="";
- String[] rules={"Только чтение","С подтверждением","Расширенный доступ"};
+ String[] rules={"Только чтение","С подтверждением","Auto · расширенный доступ"};
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  GradientDrawable fill(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(15));return d;}
  LinearLayout panel(boolean row){LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);return l;}
  void add(LinearLayout p,View v){boolean row=p.getOrientation()==0;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:-1,-2,row?1:0);lp.setMargins(dp(3),dp(3),dp(3),dp(3));p.addView(v,lp);}
  TextView text(LinearLayout p,String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);add(p,v);return v;}
+ RippleDrawable touch(int color){
+    GradientDrawable shape=fill(color);shape.setCornerRadius(dp(22));
+    if(color==CARD)shape.setStroke(dp(1),0xff373737);
+    return new RippleDrawable(android.content.res.ColorStateList.valueOf(color==ACC?0x30000000:0x26ffffff),shape,null);
+ }
  Button button(LinearLayout p,String s,View.OnClickListener act){
- Button b=new Button(this);b.setBackground(fill(CARD));b.setTextColor(LIGHT);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setMinHeight(dp(46));b.setPadding(dp(6),dp(6),dp(6),dp(6));b.setOnClickListener(act);b.setFilterTouchesWhenObscured(true);add(p,b);return b;}
+ Button b=new Button(this);b.setBackground(touch(CARD));b.setStateListAnimator(null);b.setTypeface(Typeface.create("sans-serif-medium",0));b.setLetterSpacing(0);b.setTextColor(LIGHT);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setMinHeight(dp(46));b.setPadding(dp(6),dp(6),dp(6),dp(6));b.setOnClickListener(act);b.setFilterTouchesWhenObscured(true);add(p,b);return b;}
  LinearLayout row(LinearLayout parent){LinearLayout r=panel(true);add(parent,r);return r;}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- void accent(Button b){b.setBackground(fill(ACC));b.setTextColor(BG);}
+ void accent(Button b){b.setBackground(touch(ACC));b.setTextColor(BG);}
  boolean locked(){if(Engine.busy){toast("Сначала заверши задачу или нажми Стоп");return true;}return false;}
  public void onCreate(Bundle bundle){
  super.onCreate(bundle);
@@ -220,7 +258,7 @@ public class Desk extends Activity {
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());
  button(pages[1],"Сменить или создать проект",v->project());
  button(pages[1],"Правила и контекст проекта",v->projectRules());
- button(pages[1],"Файлы проекта",v->launch("/tree"));
+ button(pages[1],"Файлы и программы",v->browse());
  button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));
  button(pages[1],"Редактор",v->select(3));
  text(pages[1],"Внутренний проект хранится в приложении. Выбранная папка служит для импорта и операций с документами.",14,MUTED);
@@ -234,7 +272,7 @@ public class Desk extends Activity {
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
- text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. В обычном режиме передача результатов подтверждается отдельно. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
+ text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. Auto с контекстом разрешает передачу OpenAI данных проекта и вывода программ до сброса. Поиск Wikimedia отправляет подтверждённый запрос в Википедию или Commons. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
@@ -265,9 +303,16 @@ public class Desk extends Activity {
  for(UriPermission old:getContentResolver().getPersistedUriPermissions())if(!old.getUri().equals(u))try{getContentResolver().releasePersistableUriPermission(old.getUri(),(old.isReadPermission()?1:0)|(old.isWritePermission()?2:0));}catch(Exception ignore){}
  }catch(Exception e){toast("Не удалось сохранить доступ к папке.");}
  }
+ void autoMode(boolean share){
+    if(locked())return;
+    resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/projectContext",share).apply();
+ }
  void policy(){if(locked())return;
  new AlertDialog.Builder(this).setTitle("Доступ к рабочей папке").setItems(rules,(d,i)->{
- if(i==2)new AlertDialog.Builder(this).setTitle("Без повторных запросов?").setMessage("Локальные команды и предложения ИИ смогут читать имена и создавать новые файлы в выбранной папке. Прямая команда запуска приложения с открытого экрана Studio сработает без подтверждения. Telegram требует подтверждение.").setNegativeButton("Отмена",null).setPositiveButton("Разрешить",(x,y)->{if(!locked()){resetRules();prefs.edit().putInt("policy",2).apply();}}).show();
+ if(i==2)new AlertDialog.Builder(this).setTitle("Auto · "+prefs.getString("project","Studio"))
+ .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов и монтаж.\n\nС контекстом проекта OpenAI также получает содержимое прочитанных файлов проекта, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
+ .setNegativeButton("Отмена",null).setNeutralButton("Только локально",(x,y)->autoMode(false))
+ .setPositiveButton("С контекстом",(x,y)->autoMode(true)).show();
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}
  }).show();}
  void login(){if(locked())return;
@@ -421,7 +466,7 @@ public class Desk extends Activity {
     if(!prefs.contains("oauth")&&!Navigation.route(s).startsWith("/")&&Navigation.target(s).isEmpty()){
         login();return;
     }
-    input.setText("");launch(s);
+    input.setText("");select(0);chat.enqueue(s);
  }
  void renderAsk(){
  Engine ticket=Engine.live;
@@ -432,7 +477,11 @@ public class Desk extends Activity {
  TaskStore.Job pending=ticket.job;
  if(pending!=null&&!pending.thread.isEmpty()&&!pending.thread.equals(chat.thread))chat.switchTo(pending.thread);
  select(0);
- text(askBox,shown,16,LIGHT);
+ TextView preview=text(askBox,shown,15,LIGHT);
+ preview.setMaxLines(3);preview.setEllipsize(TextUtils.TruncateAt.END);
+ preview.setPadding(dp(12),dp(10),dp(12),dp(10));preview.setBackground(fill(CARD));
+ final String full=shown;
+ if(full.length()>70||full.contains("\n"))button(askBox,"Показать полностью  ›",v->chat.expand("Запрос агента",full));
  if(ticket.requestOpen){
 
  accent(button(askBox,"Открыть сейчас",v->ticket.reply(id,"launch")));
@@ -454,8 +503,8 @@ public class Desk extends Activity {
  refreshPhotos();
  chat.tick();
  projectLabel.setText("Проект • "+prefs.getString("project","Studio"));
- model.setText(new String[]{"GPT-6.1 Terra","GPT-6.2 Sol"}[Math.min(1,prefs.getInt("model",0))]);
- policy.setText("Доступ · "+rules[prefs.getInt("policy",1)]);
+ model.setText(ModelSheet.caption(Engine.selected(prefs)));
+ policy.setText(rules[prefs.getInt("policy",1)]+(prefs.getBoolean("allow/projectContext",false)?" · контекст включён":""));
  String path=prefs.getString("tree","");
  folder.setText(path.isEmpty()?"＋ Подключить внешнюю папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
  login.setText(!prefs.contains("oauth")?"Войти в ChatGPT":"Выйти из GPT");
