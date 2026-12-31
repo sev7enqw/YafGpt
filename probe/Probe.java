@@ -12,12 +12,76 @@ import org.json.*;
 
 public class Probe extends Activity {
     String auth(){return getPackageName()+".fixture";}
+    <T>T ui(java.util.concurrent.Callable<T> operation)throws Exception{
+        java.util.concurrent.FutureTask<T> call=new java.util.concurrent.FutureTask<>(operation);
+        runOnUiThread(call);return call.get(90,java.util.concurrent.TimeUnit.SECONDS);
+    }
+    void renderFixture(Desk desk,String name)throws Exception{
+        android.graphics.Bitmap image=ui(()->{
+            android.view.View v=desk.chat.root;
+            android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(v.getWidth(),v.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+            v.draw(new android.graphics.Canvas(b));return b;
+        });
+        try(OutputStream out=openFileOutput(name,MODE_PRIVATE)){
+            image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);
+        }finally{image.recycle();}
+    }
+    void chatTest()throws Exception{
+        String id=java.util.UUID.randomUUID().toString();
+        String other=java.util.UUID.randomUUID().toString();
+        SharedPreferences local=getSharedPreferences("studio",0);
+        if(local.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
+        TaskStore db=TaskStore.get(this);
+        db.recover();
+        SharedPreferences fixture=getSharedPreferences("fixture",0);
+        fixture.edit().clear().putString("project","History").putString("oauth","offline").commit();
+        long first=db.add("first", "",fixture,"",id);
+        db.complete(first,"ANSWER","Инструменты не запускались. Ответ модели • remembered");
+        db.add("second","",fixture,"",id);
+        TaskStore.Job same=db.next();
+        if(!same.checkpoint.contains("remembered"))throw new IOException("lost context");
+        db.complete(same.id,"ANSWER","Ответ модели • again");
+        db.add("new","",fixture,"",other);
+        TaskStore.Job separate=db.next();
+        if(separate.checkpoint.contains("remembered")||separate.checkpoint.contains("again"))throw new IOException("cross chat");
+        db.complete(separate.id,"ANSWER","done");
+        Log.i("YafTest","PASS SQLite continuity and isolation");
+        String project="Studio";
+        local.edit().putString("project",project).putInt("policy",0).remove("tree")
+            .putString("chat/"+project,id).commit();
+        Workspace w=new Workspace(getFilesDir(),project);
+        w.write("inventory/README.md","Inventory");
+        w.write("inventory/main.js","print(6 * 7)");
+        w.write("inventory/tests.js","if(6*7!==42) throw Error()");
+        runOnUiThread(()->startActivity(new Intent(this,Desk.class)));
+        for(int i=0;i<400&&(Desk.visible==null||!ui(()->Desk.visible.chat.root.getHeight()>0));i++)Thread.sleep(500);
+        Desk desk=Desk.visible;
+        if(desk==null)throw new IOException("No Desk");
+        Thread.sleep(2500);
+        renderFixture(desk,"home.png");
+        ui(()->{desk.input.setText("Покажи файлы");desk.chat.send.performClick();return true;});
+        for(int i=0;i<400;i++){
+            Thread.sleep(500);
+            if(!Engine.busy&&ui(()->desk.chat.feed.getChildCount()>=3))break;
+        }
+        if(!ui(()->desk.chat.feed.getChildCount()>=3&&desk.input.getTop()>=0))throw new IOException("empty response");
+        Thread.sleep(2000);
+        renderFixture(desk,"chat.png");
+        ui(()->{desk.input.setText("draft");desk.chat.switchTo(other);return true;});
+        Thread.sleep(2000);
+        if(!ui(()->desk.input.length()==0&&desk.chat.feed.getChildCount()==0))throw new IOException("dirty chat");
+        ui(()->{desk.chat.switchTo(id);return true;});
+        for(int i=0;i<200&&!ui(()->desk.chat.feed.getChildCount()>=3);i++)Thread.sleep(500);
+        if(!ui(()->desk.input.getText().toString().equals("draft")&&desk.chat.feed.getChildCount()>=3))throw new IOException("draft");
+        Log.i("YafTest","PASS Desk submit, persisted feed, new chat and restored draft");
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("chat".equals(getIntent().getStringExtra("suite"))){chatTest();return;}
                 if("diagnostics".equals(getIntent().getStringExtra("suite"))){
                     String pkg="com.android.settings",project="Reports"+System.currentTimeMillis();
                     SharedPreferences prefs=getSharedPreferences("studio",0);

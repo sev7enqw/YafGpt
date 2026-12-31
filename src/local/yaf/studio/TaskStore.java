@@ -11,15 +11,20 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,3);}
+    private TaskStore(Context c){super(c,"tasks.db",null,4);}
     public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '')");
+        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
     public void onUpgrade(SQLiteDatabase db,int old,int next){
         if(old==1)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
         if(old<3)db.execSQL("ALTER TABLE task ADD COLUMN work TEXT NOT NULL DEFAULT ''");
+        if(old<4){
+            db.execSQL("ALTER TABLE task ADD COLUMN thread TEXT NOT NULL DEFAULT ''");
+            db.execSQL("ALTER TABLE task ADD COLUMN modelchat INTEGER NOT NULL DEFAULT 0");
+        }
     }
+    static final java.util.concurrent.atomic.AtomicLong changes=new java.util.concurrent.atomic.AtomicLong();
     boolean steer(long id,String message){
         if(message.isEmpty()||message.length()>4000)return false;
         SQLiteDatabase db=getWritableDatabase();
@@ -47,36 +52,58 @@ final class TaskStore extends SQLiteOpenHelper {
     }
     void recover(){
         getWritableDatabase().execSQL("UPDATE task SET state=CASE WHEN pending IS NULL THEN 'PAUSED' ELSE 'REVIEW' END WHERE state IN ('RUNNING','WAITING','QUEUED')");
+        changes.incrementAndGet();
     }
     static class Job {
         long id;
-        String request,project,scope,model,source,checkpoint,work;
+        String request,project,scope,model,source,checkpoint,work,thread;
         boolean remote(){return !source.isEmpty();}
         Job(Cursor c){
             id=c.getLong(0);request=c.getString(1);project=c.getString(2);scope=c.getString(3);
-            model=c.getString(4);source=c.getString(5);checkpoint=c.getString(6);work=c.getString(7);
+            model=c.getString(4);source=c.getString(5);checkpoint=c.getString(6);work=c.getString(7);thread=c.getString(8);
         }
     }
-    long add(String s,String source,SharedPreferences prefs){return add(s,source,prefs,"");}
-    long add(String s,String source,SharedPreferences prefs,String work){
+    long add(String s,String source,SharedPreferences prefs){return add(s,source,prefs,"","");}
+    long add(String s,String source,SharedPreferences prefs,String work,String thread){
         ContentValues row=new ContentValues();
-        row.put("work",work);row.put("request",s);row.put("source",source);
+        row.put("thread",thread);row.put("work",work);row.put("request",s);row.put("source",source);
         row.put("scope",prefs.getString("tree",""));
         String project=prefs.getString("project","Studio");
         row.put("project",project);
         if(source.isEmpty()&&prefs.contains("oauth")&&!s.trim().startsWith("/")&&!s.startsWith("#")){
+            if(work.isEmpty()&&!thread.isEmpty())row.put("modelchat",1);
             try{row.put("checkpoint",AgentOrchestrator.initial(s,prefs.getString("instructions/"+project,"")).toString());}
             catch(org.json.JSONException ex){throw new IllegalArgumentException(ex);}
         }
         row.put("model",Engine.models[Math.min(1,prefs.getInt("model",0))]);
         row.put("state","QUEUED");row.put("created",System.currentTimeMillis());
-        return getWritableDatabase().insertOrThrow("task",null,row);
+        long id=getWritableDatabase().insertOrThrow("task",null,row);
+        changes.incrementAndGet();
+        return id;
     }
     Job next(){
         SQLiteDatabase db=getWritableDatabase();
-        try(Cursor c=db.rawQuery("SELECT id,request,project,scope,model,source,checkpoint,work FROM task WHERE state='QUEUED' ORDER BY id LIMIT 1",null)){
+        try(Cursor c=db.rawQuery("SELECT id,request,project,scope,model,source,checkpoint,work,thread,modelchat FROM task WHERE state='QUEUED' ORDER BY id LIMIT 1",null)){
             if(!c.moveToFirst())return null;
             Job j=new Job(c);
+            if(c.getInt(9)==1&&j.checkpoint!=null){
+                try{
+                    org.json.JSONArray prompt=new org.json.JSONArray(j.checkpoint);
+                    if(prompt.length()<=2&&prompt.getJSONObject(0).optString("role").equals("user")&&
+                            prompt.getJSONObject(prompt.length()-1).optString("content").equals(j.request)){
+                        org.json.JSONArray pairs=new org.json.JSONArray();
+                        try(Cursor past=getReadableDatabase().rawQuery(
+                            "SELECT request,result FROM task WHERE id<? AND thread=? AND project=? AND scope=? AND source='' AND work='' AND modelchat=1 AND state IN ('ANSWER','COMPLETED') ORDER BY id DESC LIMIT 8",
+                            new String[]{""+j.id,j.thread,j.project,j.scope})){
+                            while(past.moveToNext())pairs.put(new org.json.JSONArray().put(past.getString(0)).put(past.getString(1)));
+                        }
+                        if(pairs.length()>0){
+                            j.checkpoint=AgentOrchestrator.continueChat(prompt,pairs).toString();
+                            checkpoint(j.id,j.checkpoint);
+                        }
+                    }
+                }catch(org.json.JSONException ex){throw new IllegalStateException(ex);}
+            }
             status(j.id,"RUNNING","");
             return j;
         }
@@ -88,7 +115,7 @@ final class TaskStore extends SQLiteOpenHelper {
             new String[]{""+id,prefs.getString("project","Studio"),prefs.getString("tree","")})==1;
     }
     void status(long id,String state,String result){
-        getWritableDatabase().execSQL("UPDATE task SET state=?,result=? WHERE id=?",new Object[]{state,result,id});
+        getWritableDatabase().execSQL("UPDATE task SET state=?,result=? WHERE id=?",new Object[]{state,result,id});changes.incrementAndGet();
     }
     void complete(long id,String state,String result){
         SQLiteDatabase db=getWritableDatabase();

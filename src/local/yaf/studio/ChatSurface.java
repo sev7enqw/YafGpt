@@ -1,0 +1,377 @@
+package local.yaf.studio;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.os.*;
+import android.text.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import static local.yaf.studio.Desk.*;
+
+final class ChatSurface {
+    static final int W=-2,F=-1;
+    final Desk d;
+    final String[] pages={"Чат","Проекты","Задачи","Консоль","Настройки"};
+    FrameLayout root,drawer,center;
+    LinearLayout main,composer,feed,taskList;
+    TextView title,sub,activity;
+    Mark send,menu;
+    String thread;
+    long loaded=-1;
+    int generation;
+    boolean loading;
+    ChatSurface(Desk desk){d=desk;}
+    int px(int n){return d.dp(n);}
+    LinearLayout row(){LinearLayout r=d.panel(true);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
+    TextView label(String name,int size,int color){
+        TextView t=new TextView(d);t.setText(name);t.setTextSize(size);t.setTextColor(color);
+        t.setGravity(Gravity.CENTER_VERTICAL);t.setIncludeFontPadding(false);return t;
+    }
+    void pad(View v,int x,int y){v.setPadding(px(x),px(y),px(x),px(y));}
+    void flex(LinearLayout line,View child){line.addView(child,new LinearLayout.LayoutParams(0,W,1));}
+    GradientDrawable rounded(int c,int radius){
+        GradientDrawable g=d.fill(c);g.setCornerRadius(px(radius));return g;
+    }
+    class Mark extends View{
+        int kind;
+        Mark(int type,String name,View.OnClickListener tap){
+            super(d);kind=type;setContentDescription(name);setFilterTouchesWhenObscured(true);
+            if(tap!=null){setOnClickListener(tap);setBackground(new RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x20ffffff),null,rounded(-1,32)));}
+        }
+        protected void onDraw(Canvas c){
+            super.onDraw(c);
+            c.translate(getWidth()/2f,getHeight()/2f);
+            float scale=Math.min(getWidth(),getHeight())/44f;c.scale(scale,scale);
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(LIGHT);p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setStrokeWidth(1.75f);
+            switch(kind){
+                case 0:c.drawLine(-9,-4,9,-4,p);c.drawLine(-9,4,3,4,p);break;
+                case 1:
+                    Path box=new Path();box.moveTo(1,-8);box.lineTo(-5,-8);box.quadTo(-9,-8,-9,-4);
+                    box.lineTo(-9,6);box.quadTo(-9,10,-5,10);box.lineTo(5,10);box.quadTo(9,10,9,6);box.lineTo(9,0);
+                    c.drawPath(box,p);Path pen=new Path();pen.moveTo(-2,3);pen.lineTo(-1,-1);pen.lineTo(8,-10);
+                    pen.lineTo(11,-7);pen.lineTo(2,2);pen.close();c.drawPath(pen,p);break;
+                case 2:c.drawLine(0,-8,0,8,p);c.drawLine(-8,0,8,0,p);break;
+                case 3:case 4:
+                    p.setStyle(Paint.Style.FILL);p.setColor(isEnabled()?LIGHT:0xff494949);c.drawCircle(0,0,17,p);
+                    p.setColor(isEnabled()?BG:0xffaaaaaa);
+                    if(kind==4)c.drawRoundRect(-6,-6,6,6,2,2,p);
+                    else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);
+                        c.drawLine(0,-7,0,7,p);c.drawLine(0,-7,-6,-1,p);c.drawLine(0,-7,6,-1,p);}
+                    break;
+                case 5:c.drawLine(-8,0,8,0,p);c.drawLine(-8,0,-1,-7,p);c.drawLine(-8,0,-1,7,p);break;
+                case 6:
+                    p.setStrokeWidth(2.5f);
+                    c.drawRoundRect(-17,-14,17,14,7,7,p);
+                    c.drawLine(-9,-5,-4,0,p);c.drawLine(-4,0,-9,5,p);c.drawLine(0,5,8,5,p);break;
+                case 7:p.setStrokeWidth(2.4f);c.drawLine(-6,-3,0,3,p);c.drawLine(0,3,6,-3,p);break;
+            }
+        }
+    }
+    void icon(LinearLayout p,Mark m){p.addView(m,px(46),px(46));}
+    String project(){return d.prefs.getString("project","Studio");}
+    String threadPref(){return "chat/"+project();}
+    void build(){
+        thread=d.prefs.getString(threadPref(),null);
+        if(thread==null){thread=UUID.randomUUID().toString();d.prefs.edit().putString(threadPref(),thread).apply();}
+        Window win=d.getWindow();
+        win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        win.setStatusBarColor(BG);win.setNavigationBarColor(BG);
+        root=new FrameLayout(d);root.setBackgroundColor(BG);d.setContentView(root);
+        if(Build.VERSION.SDK_INT>=30){
+            win.setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v,i)->{
+                Insets b=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(b.left,b.top,b.right,b.bottom);return i;
+            });
+            root.requestApplyInsets();
+        }
+        main=d.panel(false);root.addView(main,F,F);
+        LinearLayout bar=row();pad(bar,8,3);main.addView(bar,F,W);
+        menu=new Mark(0,"Меню",v->{if(d.current!=0)d.select(0);else openMenu();});icon(bar,menu);
+        LinearLayout names=d.panel(false);flex(bar,names);
+        title=label("",16,LIGHT);title.setTypeface(Typeface.create("sans-serif-medium",0));
+        title.setGravity(Gravity.CENTER);title.setSingleLine();title.setEllipsize(TextUtils.TruncateAt.END);
+        names.addView(title,F,px(24));sub=label("",12,MUTED);sub.setGravity(Gravity.CENTER);names.addView(sub,F,px(18));
+        icon(bar,new Mark(1,"Новый чат",v->switchTo(UUID.randomUUID().toString())));
+        center=new FrameLayout(d);main.addView(center,new LinearLayout.LayoutParams(F,0,1));
+        d.scroll=new ScrollView(d);d.scroll.setVerticalScrollBarEnabled(false);center.addView(d.scroll,F,F);
+        d.body=d.panel(false);d.scroll.addView(d.body,F,W);pad(d.body,15,12);
+        for(int i=0;i<5;i++){d.pages[i]=d.panel(false);d.body.addView(d.pages[i],F,W);}
+        feed=d.panel(false);d.pages[0].addView(feed,F,W);
+        taskList=d.panel(false);d.pages[2].addView(taskList,F,W);
+        LinearLayout empty=d.panel(false);empty.setGravity(Gravity.CENTER);empty.setTag("empty");
+        empty.addView(new Mark(6,"Терминал",null),px(48),px(48));
+        TextView welcome=label("Что будем делать?",26,LIGHT);
+        welcome.setGravity(Gravity.CENTER);welcome.setLetterSpacing(-0.025f);welcome.setTypeface(Typeface.create("sans-serif-medium",0));pad(welcome,0,15);
+        empty.addView(welcome,F,W);center.addView(empty,new FrameLayout.LayoutParams(F,W,Gravity.CENTER));
+        activity=label("",14,MUTED);pad(activity,21,9);main.addView(activity,F,W);
+        activity.setOnClickListener(v->d.select(3));
+        composer=d.panel(false);pad(composer,7,6);
+        GradientDrawable bg=rounded(CARD,25);bg.setStroke(px(1),0xff3b3b3b);composer.setBackground(bg);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(F,W);params.setMargins(px(12),px(5),px(12),px(12));main.addView(composer,params);
+        EditText input=d.input=new EditText(d);input.setBackground(null);input.setTextSize(17);input.setTextColor(LIGHT);
+        input.setHintTextColor(0xffa0a0a0);input.setHint("Опишите задачу");input.setMaxLines(5);
+        input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setSaveEnabled(false);pad(input,11,10);composer.addView(input,F,W);
+        LinearLayout controls=row();composer.addView(controls,F,W);
+        icon(controls,new Mark(2,"Инструменты и доступ",v->more()));
+        controls.addView(new Space(d),new LinearLayout.LayoutParams(0,1,1));
+        LinearLayout chooser=row();chooser.setOnClickListener(v->chooseModel());
+        d.model=new Button(d);d.model.setAllCaps(false);d.model.setTextSize(14);d.model.setBackground(null);
+        d.model.setPadding(0,0,0,0);d.model.setMinWidth(0);d.model.setMinimumWidth(0);d.model.setTextColor(LIGHT);
+        d.model.setOnClickListener(v->chooseModel());chooser.addView(d.model,W,px(44));chooser.addView(new Mark(7,"",null),px(24),px(24));controls.addView(chooser);
+        send=new Mark(3,"Отправить",v->send());icon(controls,send);
+        input.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable s){sendState();}
+        });
+        input.setText(d.prefs.getString("draft/"+thread,""));
+        input.setSelection(input.length());
+    }
+    void chooseModel(){
+        new AlertDialog.Builder(d).setTitle("Модель следующего запроса")
+            .setItems(Engine.models,(box,index)->d.prefs.edit().putInt("model",index).apply()).show();
+    }
+    void more(){
+        ArrayList<String> actions=new ArrayList<>(Arrays.asList("Автономно в отдельной папке","Приложения и диагностика","Файлы проекта","Открыть последний результат","Режим доступа","Консоль"));
+        if(!d.prefs.contains("oauth"))actions.add("Войти в ChatGPT");
+        new AlertDialog.Builder(d).setItems(actions.toArray(new String[0]),(box,i)->{
+            switch(i){
+                case 0:d.autonomous();break;
+                case 1:d.appChooser();break;
+                case 2:d.select(1);break;
+                case 3:d.openArtifact();break;
+                case 4:d.policy();break;
+                case 5:d.select(3);break;
+                default:d.login();
+            }
+        }).show();
+    }
+    boolean here(){
+        Engine e=Engine.live;TaskStore.Job job=e==null?null:e.job;
+        return Engine.busy&&job!=null&&thread.equals(job.thread);
+    }
+    void sendState(){
+        boolean text=!d.input.getText().toString().trim().isEmpty(),stop=!text&&here();
+        send.kind=stop?4:3;send.setEnabled(text||stop);send.setContentDescription(stop?"Остановить службу":"Отправить");send.invalidate();
+    }
+    void send(){
+        String s=d.input.getText().toString().trim();
+        if(s.isEmpty()){if(here())d.stop();return;}
+        Engine engine=Engine.live;
+        if(here()&&engine!=null&&engine.steeringId>0&&!s.startsWith("/")&&Engine.question.isEmpty()){
+            long id=engine.steeringId;
+            new AlertDialog.Builder(d).setItems(new String[]{"Уточнить текущую задачу","Добавить в очередь"},(b,i)->{
+                if(i==1)d.submit(s);
+                else if(engine.steer(id,s)){d.input.setText("");d.toast("Уточнение сохранено");}
+                else d.toast("Задача завершилась или уточнение слишком длинное");
+            }).show();
+        }else d.submit(s);
+    }
+    void saveDraft(){
+        d.prefs.edit().putString("draft/"+thread,d.input.getText().toString()).apply();
+    }
+    void switchTo(String id){
+        closeMenu();saveDraft();thread=id;generation++;loaded=-1;
+        d.prefs.edit().putString(threadPref(),id).apply();
+        d.input.setText(d.prefs.getString("draft/"+id,""));d.input.setSelection(d.input.length());
+        feed.removeAllViews();Photos.results=Collections.emptyList();d.refreshPhotos();
+        d.select(0);tick();
+    }
+    void select(int page){
+        closeMenu();
+        menu.kind=page==0?0:5;menu.setContentDescription(page==0?"Меню":"Назад");menu.invalidate();
+        composer.setVisibility(page==0?View.VISIBLE:View.GONE);
+        title.setText(page==0?"YafGpt":pages[page]);
+        sub.setText(project());sub.setVisibility(page==0&&!project().equals("Studio")?View.VISIBLE:View.GONE);
+        emptyState();loaded=-1;
+        if(page!=0)((android.view.inputmethod.InputMethodManager)d.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);
+    }
+    void emptyState(){
+        center.findViewWithTag("empty").setVisibility(d.current==0&&feed.getChildCount()==0&&Engine.question.isEmpty()&&!here()?View.VISIBLE:View.GONE);
+    }
+    boolean closeMenu(){if(drawer==null)return false;root.removeView(drawer);drawer=null;return true;}
+    void openMenu(){
+        if(drawer!=null)return;
+        ((android.view.inputmethod.InputMethodManager)d.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(),0);
+        FrameLayout shade=drawer=new FrameLayout(d);shade.setBackgroundColor(0x88000000);shade.setOnClickListener(v->closeMenu());
+        ScrollView scroll=new ScrollView(d);scroll.setBackgroundColor(0xff191919);scroll.setClickable(true);
+        shade.addView(scroll,new FrameLayout.LayoutParams(Math.min(px(338),root.getWidth()*85/100),F,Gravity.START));
+        LinearLayout items=d.panel(false);scroll.addView(items);pad(items,12,16);
+        action(items,"＋   Новый чат",v->switchTo(UUID.randomUUID().toString()));
+        for(int i=1;i<pages.length;i++){int index=i;action(items,pages[i],v->d.select(index));}
+        TextView recent=label("Недавние чаты",13,MUTED);pad(recent,12,17);items.addView(recent,F,W);
+        root.addView(shade,F,F);
+        scroll.setTranslationX(-px(160));scroll.animate().translationX(0).setDuration(160).start();
+        String project=project();
+        new Thread(()->{
+            List<String[]> rows=new ArrayList<>();
+            try(Cursor c=TaskStore.get(d).getReadableDatabase().rawQuery(
+                "SELECT t.thread,substr(t.request,1,100) FROM task t JOIN (SELECT thread,min(id) first,max(id) latest FROM task WHERE project=? AND source='' AND thread<>'' AND request<>'#login' GROUP BY thread ORDER BY latest DESC LIMIT 50) s ON t.id=s.first ORDER BY s.latest DESC",new String[]{project})){
+                while(c.moveToNext())rows.add(new String[]{c.getString(0),c.getString(1)});
+            }
+            d.runOnUiThread(()->{
+                if(shade!=drawer||d.isDestroyed())return;
+                if(rows.isEmpty())items.addView(label("   Пока нет чатов",14,MUTED));
+                for(String[] pair:rows){
+                    TextView t=action(items,pair[1],v->switchTo(pair[0]));
+                    if(thread.equals(pair[0]))t.setBackground(rounded(0xff323232,14));
+                }
+            });
+        }).start();
+    }
+    TextView action(LinearLayout list,String text,View.OnClickListener tap){
+        TextView t=label(text,16,LIGHT);t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);
+        pad(t,13,13);t.setMinHeight(px(48));t.setOnClickListener(tap);list.addView(t,F,W);return t;
+    }
+    String state(String raw){
+        switch(raw){
+            case "COMPLETED":return "Выполнено";case "ANSWER":return "Ответ";
+            case "PAUSED":return "Приостановлено";case "WAITING":return "Нужен ответ";
+            case "LIMIT":return "Лимит";case "NETWORK":return "Нет связи";
+            case "REVIEW":return "Нужна проверка";case "FAILED":return "Ошибка";
+            case "QUEUED":return "В очереди";default:return "В работе";
+        }
+    }
+    String toolLabel(String name){
+        switch(name){
+            case "list":case "tree":return "Список файлов";
+            case "grep":case "find":return "Поиск";
+            case "read_many":case "read":return "Чтение файлов";
+            case "write":case "patch":return "Изменения";
+            case "js":case "run":case "analyze":case "transform":return "Выполнение кода";
+            case "apps":case "inspect":case "app_support":return "Приложения";
+            case "open":case "view_result":return "Запуск приложения";
+            case "environment":return "Устройство";
+            case "pack":case "unpack":case "zip":return "Архив";
+            case "diff":return "Сравнение";
+            case "":return "";
+            default:return "Журнал";
+        }
+    }
+    void details(long id,String raw,String chat){
+        new Thread(()->{
+            String log=TaskStore.get(d).audit(id);
+            d.runOnUiThread(()->{
+                if(visible!=d)return;
+                AlertDialog.Builder b=new AlertDialog.Builder(d).setTitle("Задача #"+id+" · "+state(raw))
+                    .setMessage(log).setNegativeButton("Закрыть",null);
+                if(!chat.isEmpty())b.setNeutralButton("В чат",(box,i)->switchTo(chat));
+                if(raw.matches("PAUSED|NETWORK|LIMIT"))b.setPositiveButton("Продолжить",(box,i)->{
+                    if(!chat.isEmpty())switchTo(chat);
+                    d.startForegroundService(new Intent(d,Engine.class).setAction("resume").putExtra("id",id));
+                });
+                b.show();
+            });
+        }).start();
+    }
+    // Keep responses selectable. Do not execute markup or turn model URLs into intents.
+    static CharSequence format(String raw){
+        android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder();
+        java.util.regex.Pattern token=java.util.regex.Pattern.compile("\\*\\*([^*\\n]+)\\*\\*|\u0060([^\u0060\\n]+)\u0060");
+        for(String line:raw.split("\n",-1)){
+            if(out.length()>0)out.append('\n');
+            int start=out.length();
+            boolean heading=line.matches("#{1,4} .+");
+            if(heading)line=line.replaceFirst("^#{1,4} ","");
+            if(line.startsWith("- ")||line.startsWith("* "))line="•  "+line.substring(2);
+            java.util.regex.Matcher m=token.matcher(line);int offset=0;
+            while(m.find()){
+                out.append(line,offset,m.start());
+                int a=out.length();boolean code=m.group(2)!=null;
+                out.append(m.group(code?2:1));
+                if(code){
+                    out.setSpan(new android.text.style.TypefaceSpan("monospace"),a,out.length(),33);
+                    out.setSpan(new android.text.style.BackgroundColorSpan(0xff333333),a,out.length(),33);
+                }else out.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),a,out.length(),33);
+                offset=m.end();
+            }
+            out.append(line,offset,line.length());
+            if(heading){
+                out.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),start,out.length(),33);
+                out.setSpan(new android.text.style.RelativeSizeSpan(1.13f),start,out.length(),33);
+            }
+        }
+        return out;
+    }
+    void render(List<String[]> rows,boolean tasks){
+        boolean follow=feed.getChildCount()==0||d.body.getHeight()-d.scroll.getScrollY()-d.scroll.getHeight()<px(90);
+        LinearLayout target=tasks?taskList:feed;target.removeAllViews();
+        if(tasks&&rows.isEmpty())target.addView(label("Задач пока нет",16,MUTED));
+        for(String[] r:rows){
+            long id=Long.parseLong(r[0]);String query=r[1],raw=r[2],answer=r[3],chat=r[4];
+            if(query.equals("#login"))query="Вход в ChatGPT";
+            if(tasks){
+                LinearLayout item=d.panel(false);pad(item,12,14);
+                TextView name=label(query,16,LIGHT);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
+                item.addView(name);TextView info=label("#"+id+"   ·   "+state(raw)+"   ›",13,MUTED);info.setPadding(0,px(7),0,0);item.addView(info);
+                item.setOnClickListener(v->details(id,raw,chat));target.addView(item,F,W);continue;
+            }
+            TextView user=label(query,16,LIGHT);user.setMaxWidth(Math.max(px(150),center.getWidth()*4/5));
+            user.setLineSpacing(px(2),1);user.setTextIsSelectable(true);pad(user,15,11);user.setBackground(rounded(0xff303030,20));
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(W,W);p.gravity=Gravity.END;p.setMargins(0,px(14),0,px(12));target.addView(user,p);
+            if(!raw.equals("ANSWER")||!r[5].isEmpty()){
+                TextView status=label(state(raw)+(r[5].isEmpty()?"":"   ·   "+r[5])+"   ›",13,MUTED);
+                status.setSingleLine();status.setEllipsize(TextUtils.TruncateAt.END);pad(status,3,9);
+                status.setOnClickListener(v->details(id,raw,chat));target.addView(status,W,W);
+            }
+            if(!answer.isEmpty()){
+                if(!query.startsWith("/"))answer=answer.replaceFirst("^Инструменты не запускались[.] Ответ модели • ","").replaceFirst("^Ответ модели • ","");
+                String[] parts=query.startsWith("/")?new String[]{answer}:answer.split("\u0060\u0060\u0060",33);
+                for(int i=0;i<parts.length;i++){
+                    boolean code=i%2==1||query.startsWith("/");
+                    String value=parts[i].trim();if(value.isEmpty())continue;
+                    TextView reply=label(value,code?14:16,LIGHT);
+                    if(!code&&!query.startsWith("/"))reply.setText(format(value));
+                    reply.setLineSpacing(px(4),1);reply.setTextIsSelectable(true);
+                    if(code){reply.setTypeface(Typeface.MONOSPACE);reply.setBackground(rounded(0xff222222,14));}
+                    pad(reply,code?13:3,code?13:7);target.addView(reply,F,W);
+                }
+            }
+        }
+        emptyState();
+        if(!tasks&&follow)bottom();
+    }
+    void bottom(){d.scroll.post(()->{if(d.current==0)d.scroll.scrollTo(0,d.body.getHeight());});}
+    void tick(){
+        sendState();
+        Engine e=Engine.live;
+        boolean active=here();
+        String plan=active&&e!=null?e.currentPlan:"";
+        activity.setVisibility(Engine.busy&&d.current==0&&Engine.question.isEmpty()?View.VISIBLE:View.GONE);
+        activity.setMaxLines(3);activity.setEllipsize(TextUtils.TruncateAt.END);
+        activity.setText((active?"":"В фоне · ")+Engine.stage+"   ›"+(plan.isEmpty()?"":"\n"+plan));
+        emptyState();
+        long revision=TaskStore.changes.get();
+        if(loading||loaded==revision||d.current!=0&&d.current!=2)return;
+        boolean tasks=d.current==2;int token=generation;String key=thread,project=project();
+        loading=true;
+        new Thread(()->{
+            List<String[]> rows=new ArrayList<>();
+            String sql="SELECT id,request,state,result,thread,coalesce((SELECT substr(message,14,32) FROM event WHERE task=t.id AND message LIKE 'Инструмент • %' ORDER BY id DESC LIMIT 1),'') FROM task t WHERE project=?"+
+                (tasks?"":" AND source='' AND thread=?")+" ORDER BY id DESC LIMIT 40";
+            boolean success=false;
+            try(Cursor c=TaskStore.get(d).getReadableDatabase().rawQuery(sql,tasks?new String[]{project}:new String[]{project,key})){
+                while(c.moveToNext()){
+                    String[] r=new String[6];for(int i=0;i<6;i++)r[i]=c.isNull(i)?"":c.getString(i);
+                    r[5]=toolLabel(r[5].split(" • ",2)[0]);rows.add(r);
+                }
+                if(!tasks)Collections.reverse(rows);
+                success=true;
+            }catch(android.database.SQLException ignored){}
+            boolean ok=success;
+            d.runOnUiThread(()->{
+                loading=false;
+                if(!ok||d.isDestroyed()||generation!=token||d.current!=(tasks?2:0)||!project.equals(project()))return;
+                loaded=revision;render(rows,tasks);
+            });
+        }).start();
+    }
+}

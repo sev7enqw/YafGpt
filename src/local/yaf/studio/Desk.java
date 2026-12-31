@@ -13,31 +13,28 @@ import java.util.*;
 import java.io.File;
 public class Desk extends Activity {
  static volatile Desk visible;
- static final int BG=0xff141517,CARD=0xff25272b,LIGHT=0xffedf3fa,MUTED=0xffa4b8cb,ACC=0xffafd4ff;
+ static final int BG=0xff141414,CARD=0xff262626,LIGHT=0xfff3f3f3,MUTED=0xffa2a2a2,ACC=0xffeeeeee;
  SharedPreferences prefs;LinearLayout body,askBox;ScrollView scroll;
- TextView console,history,state,question,code;Button model,policy,folder,login;EditText input;
+ ChatSurface chat;
+ TextView console,code;Button model,policy,folder,login;EditText input;
  LinearLayout cards;
  LinearLayout[] pages=new LinearLayout[5];
- Button steerButton;
- Button[] tabs=new Button[5];
+
  int current;
  EditText file,editor;
- TextView tasks,projectLabel;
+ TextView projectLabel;
  long shownId;
  void select(int selected){
     current=selected;
     for(int i=0;i<5;i++){
         pages[i].setVisibility(i==selected?View.VISIBLE:View.GONE);
-        tabs[i].setTextColor(i==selected?ACC:MUTED);
     }
-    scroll.scrollTo(0,0);
-    if(selected==2)refreshTasks();
+    chat.select(selected);
+    if(selected==0)chat.bottom();else scroll.scrollTo(0,0);
  }
- void refreshTasks(){
-    new Thread(()->{
-        String value=TaskStore.get(this).history();
-        runOnUiThread(()->tasks.setText(value));
-    }).start();
+ @Override public void onBackPressed(){
+    if(chat.closeMenu())return;
+    if(current!=0)select(0);else super.onBackPressed();
  }
  void openArtifact(){
     String project=prefs.getString("project","Studio");
@@ -103,6 +100,7 @@ public class Desk extends Activity {
         if(locked())return;
         resetRules();
         prefs.edit().putString("project",value).apply();
+        chat.switchTo(prefs.getString(chat.threadPref(),UUID.randomUUID().toString()));
         Photos.results=Collections.emptyList();refreshPhotos();
         editor.setText("");file.setText("main.js");
     }).setNegativeButton("Отмена",null).show();
@@ -199,52 +197,13 @@ public class Desk extends Activity {
  prefs=getSharedPreferences("studio",0);
  Engine.channels(this);
  if(Engine.live==null)TaskStore.get(this).recover();
- scroll=new ScrollView(this);scroll.setBackgroundColor(BG);scroll.setFillViewport(true);
- body=panel(false);scroll.addView(body);setContentView(scroll);
- body.setPadding(dp(13),dp(42),dp(13),dp(52));
+ chat=new ChatSurface(this);chat.build();
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12.6",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
- state=text(body,"",14,ACC);
- HorizontalScrollView nav=new HorizontalScrollView(this);
- LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
- String[] labels={"Агент","Проекты","Задачи","Консоль","Доступ"};
- for(int i=0;i<5;i++){
-    final int index=i;
-    Button tab=new Button(this);tab.setBackgroundColor(Color.TRANSPARENT);tab.setAllCaps(false);
-    tab.setText(labels[i]);tab.setOnClickListener(v->select(index));strip.addView(tab);tabs[i]=tab;
- }
- for(int i=0;i<5;i++){pages[i]=panel(false);add(shell,pages[i]);}
  body=pages[0];
- LinearLayout top=row(body);
- model=button(top,"",v->{
- if(locked())return;
- new AlertDialog.Builder(this).setTitle("Модель").setItems(Engine.models,(d,i)->prefs.edit().putInt("model",i).apply()).show();});
- policy=button(top,"",v->policy());
+ policy=button(pages[4],"",v->policy());
  folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
- askBox=panel(false);askBox.setBackground(fill(0xff263347));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
- text(body,"ХОД РАБОТЫ",11,MUTED);
- history=text(body,"",16,LIGHT);history.setTextIsSelectable(true);
- history.setMinHeight(dp(112));history.setMaxHeight(dp(230));history.setBackground(fill(0xff191b1e));history.setPadding(dp(12),dp(12),dp(12),dp(12));
- history.setMovementMethod(new android.text.method.ScrollingMovementMethod());
- history.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
- input=new EditText(this);input.setTextSize(16);input.setHint("Что нужно сделать?");input.setMaxLines(5);input.setSaveEnabled(false);add(body,input);
- LinearLayout send=row(body);accent(button(send,"Выполнить",v->submit(input.getText().toString().trim())));
- button(send,"Стоп",v->stop());
- button(body,"Автономно в отдельной папке",v->autonomous());
- steerButton=button(body,"Уточнить текущую задачу",v->{
-    Engine engine=Engine.live;
-    long id=engine==null?0:engine.steeringId;
-    String value=input.getText().toString().trim();
-    if(value.isEmpty()||value.length()>4000){toast("Введи уточнение до 4000 символов");return;}
-    new AlertDialog.Builder(this).setTitle("Уточнить задачу #"+id+"?")
-        .setMessage("Текст получит OpenAI на следующем ходу. Уже запущенная операция продолжится.\n\n"+value)
-        .setNegativeButton("Отмена",null).setPositiveButton("Уточнить",(d,i)->{
-            if(engine!=null&&engine.steer(id,value)){
-                if(value.equals(input.getText().toString().trim()))input.setText("");
-                toast("Уточнение сохранено");
-            }else toast("Задача завершилась или очередь уточнений заполнена");
-        }).show();
- });
+ askBox=panel(false);askBox.setBackground(fill(CARD));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
+ askBox.setVisibility(View.GONE);
  button(pages[4],"Приложения и диагностика",v->appChooser());
  LinearLayout apps=row(pages[4]);
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
@@ -256,7 +215,7 @@ public class Desk extends Activity {
  console.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
  LinearLayout shortcuts=row(pages[3]);
  for(String s:new String[]{"/help","/list","/status"})button(shortcuts,s,v->submit(s));
- button(body,"Открыть последний результат",v->openArtifact());
+ button(pages[1],"Открыть последний результат",v->openArtifact());
  projectLabel=text(pages[1],"",19,ACC);
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());
  button(pages[1],"Сменить или создать проект",v->project());
@@ -266,25 +225,6 @@ public class Desk extends Activity {
  button(pages[1],"Редактор",v->select(3));
  text(pages[1],"Внутренний проект хранится в приложении. Выбранная папка служит для импорта и операций с документами.",14,MUTED);
  editorPage(pages[3]);
- LinearLayout taskOps=row(pages[2]);
- button(taskOps,"Обновить",v->refreshTasks());
- button(taskOps,"Стоп",v->stop());
- EditText number=new EditText(this);number.setHint("Номер задачи");number.setInputType(2);add(pages[2],number);
- button(pages[2],"Продолжить приостановленную",v->{
-    try{long id=Long.parseLong(number.getText().toString());
-        startForegroundService(new Intent(this,Engine.class).setAction("resume").putExtra("id",id));select(0);}
-    catch(NumberFormatException ex){toast("Укажи номер");}
- });
- button(pages[2],"Журнал по номеру",v->{
-    try{
-        long id=Long.parseLong(number.getText().toString());
-        new Thread(()->{
-            String log=TaskStore.get(this).audit(id);
-            runOnUiThread(()->tasks.setText(log));
-        }).start();
-    }catch(NumberFormatException ex){toast("Укажи номер");}
- });
- tasks=text(pages[2],"",14,LIGHT);tasks.setTextIsSelectable(true);
  body=pages[4];
  text(body,"ПОДКЛЮЧЕНИЯ",11,MUTED);
  LinearLayout connections=row(body);
@@ -294,7 +234,7 @@ public class Desk extends Activity {
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
- text(body,"Локальные команды работают без входа. Текст свободных запросов отправляется OpenAI. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. В обычном режиме передача результатов подтверждается отдельно. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
+ text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. В обычном режиме передача результатов подтверждается отдельно. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
@@ -311,7 +251,7 @@ public class Desk extends Activity {
  });
  body=shell;
  long selected=getIntent().getLongExtra("showTask",-1);
- if(selected>0)number.setText(""+selected);
+
  select(selected>0?2:0);
  }
  void resetRules(){SharedPreferences.Editor ed=prefs.edit().putInt("policy",1);for(String k:prefs.getAll().keySet())if(k.startsWith("allow/"))ed.remove(k);ed.apply();}
@@ -332,7 +272,7 @@ public class Desk extends Activity {
  }).show();}
  void login(){if(locked())return;
  if(prefs.contains("oauth")){stop();prefs.edit().remove("oauth").remove("client").remove("sub").apply();resetRules();toast("Сеанс завершён");return;}
- new AlertDialog.Builder(this).setTitle("Войти через ChatGPT").setMessage("Откроется auth.openai.com. Запросы к моделям расходуют доступный лимит плана или разрешённые кредиты. Вводи пароль только на странице входа. После подтверждения вернись в приложение.").setPositiveButton("Продолжить",(d,i)->launch("#login")).setNegativeButton("Отмена",null).show();}
+ new AlertDialog.Builder(this).setTitle("Войти через ChatGPT").setMessage("Откроется auth.openai.com. Внутри чата до 8 последних обычных запросов и ответов снова передаются OpenAI для контекста. Новый чат начинает отдельную историю. Запросы к моделям расходуют доступный лимит плана или разрешённые кредиты. Вводи пароль только на странице входа. После подтверждения вернись в приложение.").setPositiveButton("Продолжить",(d,i)->launch("#login")).setNegativeButton("Отмена",null).show();}
  void telegram(){if(locked())return;
  if(Engine.live!=null&&Engine.live.poll!=null){stop();return;}
  EditText field=new EditText(this);field.setInputType(129);field.setSingleLine(true);field.setSaveEnabled(false);
@@ -341,7 +281,7 @@ public class Desk extends Activity {
  Cloud.bot=t;startForegroundService(new Intent(this,Engine.class).setAction("telegram"));
  }).setNegativeButton("Отмена",null).show();}
  void stop(){Engine e=Engine.live;if(e!=null)e.shutdown();}
- void launch(String s){if(s.length()>32000){toast("До 32 000 символов");return;}select(0);startForegroundService(new Intent(this,Engine.class).putExtra("task",s));}
+ void launch(String s){if(s.length()>32000){toast("До 32 000 символов");return;}select(0);startForegroundService(new Intent(this,Engine.class).putExtra("task",s).putExtra("thread",chat.thread));}
  void appChooser(){
     new Thread(()->{
         try{
@@ -459,16 +399,17 @@ public class Desk extends Activity {
         .setMessage("До 40 ходов или 30 минут. Агент сможет читать и менять копии файлов, запускать изолированный QuickJS и передавать OpenAI запрос, правила, содержимое копий и вывод без новых подтверждений. Не добавляй секреты.\n\nДо 8 файлов UTF-8 по 128 КиБ. ZIP останется в Studio. Отзыв — Стоп.")
         .setView(options).setNegativeButton("Отмена",null).setPositiveButton("Разрешить и запустить",(d,i)->{
             String paths=files.getText().toString();
+            String targetChat=chat.thread;
             new Thread(()->{
                 try{
                     String key=TaskSpace.create(getFilesDir(),project,paths);
                     if(snapshot!=null)AppFacts.attach(TaskSpace.open(getFilesDir(),key),snapshot);
                     runOnUiThread(()->{
-                        if(visible!=this||!project.equals(prefs.getString("project","Studio"))){
+                        if(visible!=this||!targetChat.equals(chat.thread)||!project.equals(prefs.getString("project","Studio"))){
                             toast("Экран или проект изменился. Задача не запущена.");return;
                         }
                         startForegroundService(new Intent(this,Engine.class).setAction("workspace")
-                            .putExtra("work",key).putExtra("project",project).putExtra("task",request));
+                            .putExtra("thread",targetChat).putExtra("work",key).putExtra("project",project).putExtra("task",request));
                         if(snapshot==null&&request.equals(input.getText().toString().trim()))input.setText("");
                     });
                 }catch(Exception ex){runOnUiThread(()->toast("Не удалось скопировать файлы. Проверь пути, кодировку и размер."));}
@@ -477,6 +418,9 @@ public class Desk extends Activity {
  }
  void submit(String s){
     if(s.isEmpty()||s.startsWith("#")||s.length()>32000){toast("Проверь запрос");return;}
+    if(!prefs.contains("oauth")&&!Navigation.route(s).startsWith("/")&&Navigation.target(s).isEmpty()){
+        login();return;
+    }
     input.setText("");launch(s);
  }
  void renderAsk(){
@@ -484,7 +428,10 @@ public class Desk extends Activity {
  final long id=ticket==null?0:ticket.approval;
  shownId=id;
  shown=Engine.question;askBox.removeAllViews();askBox.setVisibility(shown.isEmpty()?8:0);
- if(shown.isEmpty()||ticket==null)return;select(0);
+ if(shown.isEmpty()||ticket==null)return;
+ TaskStore.Job pending=ticket.job;
+ if(pending!=null&&!pending.thread.isEmpty()&&!pending.thread.equals(chat.thread))chat.switchTo(pending.thread);
+ select(0);
  text(askBox,shown,16,LIGHT);
  if(ticket.requestOpen){
 
@@ -501,16 +448,14 @@ public class Desk extends Activity {
  accent(button(askBox,"Ответить",v->{String t=a.getText().toString().trim();if(!t.isEmpty())ticket.reply(id,t);}));
  }
  button(askBox,"Отклонить",v->ticket.reply(id,"deny"));
- scroll.post(()->scroll.smoothScrollTo(0,askBox.getTop()-dp(48)));
+ scroll.post(()->scroll.smoothScrollTo(0,pages[0].getTop()+askBox.getTop()));
  }
  final Runnable update=new Runnable(){public void run(){
  refreshPhotos();
- Engine running=Engine.live;
- steerButton.setVisibility(running!=null&&running.steeringId>0?View.VISIBLE:View.GONE);
- state.setText("●  "+Engine.stage);
+ chat.tick();
  projectLabel.setText("Проект • "+prefs.getString("project","Studio"));
- model.setText(new String[]{"Terra 6.1","Sol 6.2"}[Math.min(1,prefs.getInt("model",0))]);
- policy.setText(rules[prefs.getInt("policy",1)]);
+ model.setText(new String[]{"GPT-6.1 Terra","GPT-6.2 Sol"}[Math.min(1,prefs.getInt("model",0))]);
+ policy.setText("Доступ · "+rules[prefs.getInt("policy",1)]);
  String path=prefs.getString("tree","");
  folder.setText(path.isEmpty()?"＋ Подключить внешнюю папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
  login.setText(!prefs.contains("oauth")?"Войти в ChatGPT":"Выйти из GPT");
@@ -522,13 +467,12 @@ public class Desk extends Activity {
         console.post(()->{if(console.getLayout()!=null)console.scrollTo(0,Math.max(0,console.getLayout().getHeight()-console.getHeight()));});
     }
  }
- String journal=Engine.conversation();if(journal.isEmpty())journal="Проект готов. Внешняя папка не обязательна.\n"+(prefs.contains("oauth")?"Опиши, что нужно сделать.":"Для свободных запросов войди в ChatGPT. Команды /help доступны сразу.");
- if(!journal.contentEquals(history.getText())){history.setText(journal);history.post(()->{if(history.getLayout()!=null)history.scrollTo(0,Math.max(0,history.getLayout().getHeight()-history.getHeight()+dp(24)));});}
  if(!shown.equals(Engine.question)||(Engine.live!=null&&shownId!=Engine.live.approval))renderAsk();
  h.postDelayed(this,350);
  }};
  protected void onResume(){super.onResume();visible=this;shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
  protected void onPause(){
+    chat.saveDraft();
     if(visible==this)visible=null;
     h.removeCallbacks(update);
     ++photoGeneration;

@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.yaf.studio" android:versionCode="19" android:versionName="0.12.6-dev">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.yaf.studio" android:versionCode="20" android:versionName="0.13.0-dev">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>

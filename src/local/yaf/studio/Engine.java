@@ -111,6 +111,8 @@ public class Engine extends Service {
  }
  void dispatch(Intent i,int id){
  String s=i.getStringExtra("task");
+ String thread=i.getStringExtra("thread");
+ if(thread==null||!thread.matches("[a-f0-9-]{36}"))thread="";
  if("telegram".equals(i.getAction())){
  if(poll==null){connection=UUID.randomUUID().toString();pair=Cloud.random().substring(0,18);TelegramSession link=new TelegramSession(pair,SystemClock.elapsedRealtime());poll=new Thread(()->polling(link));poll.start();}
  }else if("resume".equals(i.getAction())){
@@ -124,12 +126,12 @@ public class Engine extends Service {
        s.length()>32000||s.trim().startsWith("/")||s.trim().startsWith("#")){
         message("Изменились условия запуска. Проверь проект, режим доступа и вход.");
     }else{
-        long task=store.add(s,"",prefs,key);
+        long task=store.add(s,"",prefs,key,thread);
         grants.put(task,SystemClock.elapsedRealtime()+TaskSpace.TTL);
         message("В очереди • автономная задача #"+task);
         pump();
     }
- }else if(s!=null)start(s,false);
+ }else if(s!=null)start(s,false,thread);
  if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
  }
  synchronized void shutdown(){off=true;if(store!=null)store.recover();handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
@@ -148,6 +150,7 @@ public class Engine extends Service {
  return a;
  }
  volatile boolean requestOpen; boolean remote;
+ volatile String currentPlan="";
  volatile long steeringId;
  String modelOutcome;
  AgentOrchestrator.Provider provider(){return (m,h,t)->Cloud.turn(prefs,m,h,t);}
@@ -210,7 +213,7 @@ public class Engine extends Service {
         String invoke(String name,JSONObject args)throws Exception{return tools.invoke(name,args);}
         void guard()throws InterruptedException{Engine.this.guard();}
         void record(String msg){Engine.this.record(msg);}
-        void plan(String text){message("План\n"+text);}
+        void plan(String text){currentPlan=text;message("План\n"+text);}
         void state(String msg){Engine.this.state(msg);}
         void save(String data){store.checkpoint(job.id,data);}
         boolean share(String name,String value)throws Exception{
@@ -237,7 +240,7 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));
@@ -271,7 +274,8 @@ public class Engine extends Service {
     });
     return "План завершён • "+result.name;
  }
- synchronized boolean start(String s,boolean tg){
+ synchronized boolean start(String s,boolean tg){return start(s,tg,"");}
+ synchronized boolean start(String s,boolean tg,String thread){
     if(off||s.length()>150000||s.isEmpty())return false;
     // Resolve only the original local request, before OAuth creates a model checkpoint.
     String target=Navigation.target(s);
@@ -279,7 +283,7 @@ public class Engine extends Service {
         try{s="/open "+Launcher.resolve(this,target);}
         catch(Cloud.Issue unresolved){if(!prefs.contains("oauth"))s="/open "+target;}
     }
-    long id=store.add(s,tg?connection:"",prefs);
+    long id=store.add(s,tg?connection:"",prefs,"",thread);
     log("В очереди • #"+id);
     pump();
     return true;
@@ -301,7 +305,7 @@ public class Engine extends Service {
  void perform(){
     TaskStore.Job j=job;
     String result,status="COMPLETED";
-    modelOutcome=null;
+    currentPlan="";modelOutcome=null;
     try{
         guard();
         message((remote?"Telegram":"Вы")+"   ·   #"+j.id+"\n"+j.request.substring(0,Math.min(500,j.request.length())));

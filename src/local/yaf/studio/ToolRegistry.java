@@ -10,7 +10,7 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
-        add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("write","path","text");
+        add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("read_many","paths");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
         add("diff","path");add("undo","path");add("run","path");add("js","code");
@@ -68,7 +68,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("environment|apps|inspect|app_support|tree|read|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("environment|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -153,6 +153,9 @@ final class ToolRegistry {
             case "tree":return w.search("");
             case "grep":return w.search(arg);
             case "read":return w.read(arg);
+            case "read_many":
+                try{return w.readMany(arg);}
+                catch(java.io.IOException ex){throw new Cloud.Issue("Проверь дерево и раздели список. До 32 разных UTF-8 файлов, 12 000 символов с именами.");}
             case "analyze":
                 try{return Sandbox.run(e,LocalProgram.bind(w,arg,a.getString("code")));}
                 catch(java.io.IOException ex){

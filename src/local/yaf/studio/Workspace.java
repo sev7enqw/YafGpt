@@ -95,6 +95,20 @@ final class Workspace {
         Collections.sort(names);
         return names;
     }
+    String readMany(String paths)throws IOException{
+        String[] parts=paths.split("\\|",-1);
+        if(parts.length>32)throw new IOException("count");
+        StringBuilder text=new StringBuilder();
+        Set<String> seen=new HashSet<>();
+        for(String path:parts){
+            check();
+            if(!seen.add(path))throw new IOException("duplicate");
+            String data=read(path);
+            text.append(path).append(" [").append(data.length()).append("]\n").append(data).append('\n');
+            if(text.length()>12000)throw new IOException("too large");
+        }
+        return text.toString();
+    }
     String names(String query)throws IOException{
         StringBuilder out=new StringBuilder();
         int count=0;
