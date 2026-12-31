@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+: "${JAVA_HOME:?}"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+mkdir -p out
+if [ ! -f out/q.tar.xz ];then
+ curl -fsSL https://bellard.org/quickjs/quickjs-2025-09-13-2.tar.xz -o out/q.tar.xz
+fi
+echo '996c6b5018fc955ad4d06426d0e9cb713685a00c825aa5c0418bd53f7df8b0b4  out/q.tar.xz'|sha256sum -c -
+tar xf out/q.tar.xz -C "$d"
+q="$d/quickjs-2025-09-13"
+gcc -shared -fPIC -O1 -DCONFIG_VERSION='"2025-09-13"' -D_GNU_SOURCE -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I"$q" native/runner.c "$q"/{quickjs,cutils,libregexp,libunicode,dtoa}.c -lm -o "$d/libstudio.so"
+javac -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,ExportStore}.java tests/NativeChecks.java
+timeout 45 java -cp "$d" local.yaf.studio.NativeChecks "$d"
+unzip -t out/verified-demo.zip
