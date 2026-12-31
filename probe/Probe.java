@@ -31,10 +31,12 @@ public class Probe extends Activity {
                     "/movie a.mp4|b.mp4|c.mp4\nYafGpt\nFirst|Second|Third"};
                 if("storage".equals(getIntent().getStringExtra("suite")))
                     tasks=new String[]{"/unpack demo.zip\\ndemo","/pack","/avatar Studio","/pdf demo/README.md","/photos "+java.time.YearMonth.now()};
+                if("movie".equals(getIntent().getStringExtra("suite")))
+                    tasks=new String[]{tasks[tasks.length-1]};
                 for(String task:tasks)startForegroundService(new Intent(this,Engine.class).putExtra("task",task));
                 runOnUiThread(()->startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)));
                 int last=0;
-                for(int i=0;i<2000;i++){
+                for(int i=0;i<4000;i++){
                     Thread.sleep(500);
                     Engine engine=Engine.live;
                     if(engine!=null&&!Engine.question.isEmpty())engine.reply(engine.approval,"once");

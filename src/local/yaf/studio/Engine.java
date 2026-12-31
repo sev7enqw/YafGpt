@@ -125,20 +125,30 @@ public class Engine extends Service {
     Plan plan=new Plan(raw);
     if(prefs.getInt("policy",1)==0)throw new Cloud.Issue("Запись запрещена.");
     Files files=new Files(this);
-    String message=(remote?"Telegram • итог вернётся в чат. ":"")+
-        "Выполнить все шаги в выбранной папке? $prev означает предыдущий результат. Готовые файлы сохранятся при остановке.\n"+raw;
-    if(!"once".equals(waitFor(message,true,raw)))throw new Cloud.Issue("План отменён.");
-    guard();
+    PlanProgress saved=job.checkpoint==null?null:PlanProgress.decode(job.checkpoint,plan);
+    int completed=saved==null?0:saved.done;
+    String message=(remote?"Telegram • ":"")+"Готово шагов "+completed+" из "+plan.steps.size()+
+        ". "+(completed==plan.steps.size()?"Проверить последний файл?":"Выполнить с шага "+(completed+1)+"?")+
+        " $prev означает предыдущий результат. Готовые файлы сохранятся при остановке.\n"+raw;
+    if(!"once".equals(waitFor(message,true,"#once")))throw new Cloud.Issue("План отменён.");
+    broker.scope();
+    if(saved!=null)files.restore(saved);
     if(plan.video)foreground(true);
-    int index=0;
-    String result="";
-    for(String[] step:plan.steps){
-        guard();
-        state("Шаг "+(++index)+"/"+plan.steps.size()+" • "+step[0]);
-        store.begin(job.id,"plan "+index);result=files.run(step[0],step[1]);
-        record(index+" • "+result);
-    }
-    return "План завершён • "+result;
+    PlanProgress result=PlanProgress.execute(plan,saved,new PlanProgress.Executor(){
+        public void begin(int index)throws Exception{
+            broker.scope();
+            state("Шаг "+index+"/"+plan.steps.size()+" • "+plan.steps.get(index-1)[0]);
+            store.begin(job.id,"plan "+index);
+        }
+        public PlanProgress perform(int index,String[] step)throws Exception{
+            guard();
+            String value=files.run(step[0],step[1]);
+            record(index+" • "+value);
+            return new PlanProgress(index,files.previous.toString(),files.previousName,files.previousHash);
+        }
+        public void save(String data){store.checkpoint(job.id,data);}
+    });
+    return "План завершён • "+result.name;
  }
  synchronized boolean start(String s,boolean tg){
     if(off||s.length()>150000||s.isEmpty())return false;

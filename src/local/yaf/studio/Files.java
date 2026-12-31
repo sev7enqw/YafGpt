@@ -11,6 +11,19 @@ import java.util.zip.*;
 class Files {
  Uri previous;
  String previousName;
+ byte[] previousHash;
+ void restore(PlanProgress progress)throws Exception{
+    e.guard();
+    Uri expected=Uri.parse(progress.uri);
+    // Use only IDs obtained by enumerating the currently granted tree.
+    if(!scan("/copy").containsValue(expected))throw new Cloud.Issue("Предыдущий файл недоступен в выбранной папке. Проверь результат.");
+    try{
+        ExportStore.verify(e::guard,cr.openInputStream(expected),progress.digest);
+    }catch(IOException ex){throw new Cloud.Issue("Не удалось подтвердить содержимое предыдущего файла. План остановлен.");}
+    previous=expected;
+    previousName=progress.name;
+    previousHash=progress.digest;
+ }
  Engine e; ContentResolver cr; Uri tree,dir;
  Files(Engine service)throws Exception{
  e=service;cr=e.getContentResolver();
@@ -108,6 +121,7 @@ class Files {
  Artifacts.remember(e,out,mime);
  previous=out;
  previousName=title;
+ previousHash=hash;
  return "Создан и открыт для проверки • "+title;
  }catch(Exception err){try{DocumentsContract.deleteDocument(cr,out);}catch(Exception ignored){}throw err;}
  }

@@ -26,6 +26,7 @@ final class Movie {
         if(clips.size()!=3||subs.length!=3||title.length()>64)throw new Cloud.Issue("Нужны три клипа и три подписи через |.");
         List<EditedMediaItem> items=new ArrayList<>();
         boolean audio=true;
+        int longest=0;
         for(int i=0;i<3;i++){
             e.guard();
             Uri uri=clips.get(i);
@@ -34,8 +35,18 @@ final class Movie {
                 r.setDataSource(e,uri);
                 if(Long.parseLong(r.extractMetadata(9))<10000||r.extractMetadata(17)==null)
                     throw new Cloud.Issue("Каждый клип должен содержать минимум 10 секунд видео.");
-                audio&=r.extractMetadata(16)!=null;
+                int width=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                int height=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                longest=Math.max(longest,Math.max(width,height));
+                audio&=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)!=null;
             }finally{r.release();}
+        }
+        int width=longest<=320?320:longest<=640?640:longest<=960?960:1280;
+        int height=width*9/16;
+        e.record("Media3 • "+width+"×"+height+" • 3 × 10 с");
+        e.state("Подготовка монтажа");
+        for(int i=0;i<clips.size();i++){
+            Uri uri=clips.get(i);
             MediaItem item=new MediaItem.Builder().setUri(uri).setClippingConfiguration(
                 new MediaItem.ClippingConfiguration.Builder().setEndPositionMs(10000).build()).build();
             List<TextureOverlay> layers=new ArrayList<>();
@@ -43,7 +54,7 @@ final class Movie {
             if(subs[i].length()>90)throw new IllegalArgumentException();
             if(!subs[i].isEmpty())layers.add(label(subs[i],-.7f));
             List<Effect> effects=new ArrayList<>();
-            effects.add(Presentation.createForWidthAndHeight(1280,720,Presentation.LAYOUT_SCALE_TO_FIT));
+            effects.add(Presentation.createForWidthAndHeight(width,height,Presentation.LAYOUT_SCALE_TO_FIT));
             if(!layers.isEmpty())effects.add(new OverlayEffect(layers));
             items.add(new EditedMediaItem.Builder(item).setEffects(new Effects(Collections.emptyList(),effects)).build());
         }
@@ -78,9 +89,16 @@ final class Movie {
                     if(active.get().getProgress(p)==Transformer.PROGRESS_STATE_AVAILABLE)e.state("Монтаж • "+p.progress+"%");
                 });
             }
-            if(error.get()!=null)throw new Cloud.Issue("Media3 • "+error.get().getClass().getSimpleName()+". Проверь кодеки и исходники.");
+            if(error.get()!=null){
+                Exception ex=error.get();
+                String detail=ex instanceof ExportException?((ExportException)ex).getErrorCodeName():ex.getClass().getSimpleName();
+                throw new Cloud.Issue("Media3 • "+detail+". Проверь кодеки и исходники.");
+            }
             e.guard();
+            e.state("Проверяю видео");
             Media.verify(file.getPath(),30000000L,audio?Boolean.TRUE:null);
+            e.record("MP4 проверен • "+file.length()+" Б • монтаж "+(SystemClock.elapsedRealtime()-start)/1000+" с");
+            e.state("Сохраняю видео");
             return Artifacts.publish(e,"mp4","video/mp4",out->{
                 try(InputStream in=new FileInputStream(file)){Workspace.copy(in,out,1L<<30);}
             });

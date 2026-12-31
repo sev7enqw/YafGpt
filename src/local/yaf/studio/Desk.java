@@ -181,7 +181,7 @@ public class Desk extends Activity {
  body=panel(false);scroll.addView(body);setContentView(scroll);
  body.setPadding(dp(13),dp(42),dp(13),dp(52));
  LinearLayout shell=body;
- text(body,"YafGpt    Studio   /   0.12.1",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
+ text(body,"YafGpt    Studio   /   0.12.2",25,LIGHT).setTypeface(Typeface.DEFAULT_BOLD);
  state=text(body,"",14,ACC);
  HorizontalScrollView nav=new HorizontalScrollView(this);
  LinearLayout strip=panel(true);nav.addView(strip);add(shell,nav);
