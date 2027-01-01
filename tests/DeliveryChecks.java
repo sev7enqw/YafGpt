@@ -37,6 +37,15 @@ public class DeliveryChecks {
         check(saved.reviewed&&!saved.review(last));
     }
     public static void main(String[] args)throws Exception{
+        String full=String.join("|",Collections.nCopies(120,"3000-4000"));
+        check(Delivery.cuts(full,120)[119][1]==4000);
+        check(Delivery.cuts("0-250|400-1200",2)[1][0]==400);
+        for(String bad:new String[]{"0-249","-1-2000","1-120002","bad","2-1","1-500|"}){
+            try{Delivery.cuts(bad,1);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        }
+        try{Delivery.cuts(full+"|0-500",121);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        checkFlow("video|soundtrack","cut_movie","{audio:'inbox/track.wav'}",true);
+        checkFlow("video|soundtrack","cut_movie","{audio:''}",false);
         checkFlow("pdf:2","pdf","{}",false);
         JSONArray batch=new JSONArray();
         EvidenceChecks.step(batch,"outcomes","",true,"");

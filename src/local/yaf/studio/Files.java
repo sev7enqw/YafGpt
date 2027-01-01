@@ -31,6 +31,32 @@ class Files {
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
+ String sendCopy(Uri source,String mime,String original,byte[] expected)throws Exception{
+    String name="Yaf-"+UUID.randomUUID().toString().substring(0,8)+"-"+original;
+    e.broker.scope();
+    Uri out=DocumentsContract.createDocument(cr,dir,mime,name);
+    if(out==null)throw new Cloud.Issue("Провайдер не создал документ.");
+    boolean verified=false;
+    try{
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=cr.openInputStream(source);OutputStream stream=cr.openOutputStream(out,"w")){
+            if(in==null||stream==null)throw new IOException("provider");
+            byte[] buf=new byte[65536];int n;long written=0;
+            while((n=in.read(buf))!=-1){
+                e.guard();
+                if((written+=n)>Transfers.MAX)throw new Cloud.Issue("Копия ограничена 128 МиБ.");
+                stream.write(buf,0,n);digest.update(buf,0,n);
+            }
+        }
+        byte[] actual=digest.digest();
+        if(expected!=null&&!MessageDigest.isEqual(actual,expected))throw new Cloud.Issue("Результат изменён.");
+        ExportStore.verify(e::guard,cr.openInputStream(out),actual);
+        verified=true;
+        return "Копия проверена • запрошенное имя "+name;
+    }finally{
+        if(!verified)try{DocumentsContract.deleteDocument(cr,out);}catch(Exception ignored){}
+    }
+ }
  String bring(Workspace w,String source)throws Exception{
     Uri src=scan("/import_file").get(source);
     if(src==null)throw new Cloud.Issue("Документ не найден в подключённой папке.");

@@ -81,12 +81,12 @@ public class Probe extends Activity {
             picker.dialog.getWindow().setLayout(-1,desk.chat.root.getHeight()*4/5);
             picker.populate(new ModelList(new JSONObject("{models:[{slug:'test-mini'},{slug:'test-model',supported_reasoning_efforts:['low','medium','high']},{slug:'test-plus'}]}")));
             picker.choices.getChildAt(1).performClick();
-            picker.slider.setProgress(3);picker.update(3);
+            picker.choices.getChildAt(3).performClick();
             return picker;
         });
         Thread.sleep(2000);
         ui(()->{
-            if(sheet.body.getHeight()<=0||sheet.models.getProgress()!=1)throw new IOException("model layout");
+            if(sheet.body.getHeight()<=0||!"test-model".equals(sheet.id))throw new IOException("model layout");
             android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(sheet.body.getWidth(),sheet.body.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
             sheet.body.draw(new android.graphics.Canvas(b));
             try(OutputStream out=openFileOutput("picker.png",MODE_PRIVATE)){b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out);}

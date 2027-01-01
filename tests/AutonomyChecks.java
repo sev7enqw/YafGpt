@@ -32,6 +32,16 @@ public class AutonomyChecks {
         }
     }
     public static void main(String[] args)throws Exception{
+        List<String> notes=new ArrayList<>();
+        int[] turns={0};
+        Test chat=new Test(null,(m,h,t)->{
+            switch(turns[0]++){
+                case 0:return new JSONArray("[{type:message,phase:commentary,content:[{type:output_text,text:starting}]}]");
+                case 1:return calls(0,"tree").put(new JSONObject("{type:message,content:[{text:checking}]}"));
+                default:return answer().put(new JSONObject("{type:reasoning,summary:[{type:summary_text,text:internal}]}"));
+            }
+        }){void update(String msg){notes.add(msg);}};
+        check(chat.run("test").endsWith("end")&&notes.equals(Arrays.asList("starting","checking")));
         int[] step={0};
         Test test=new Test(null,(m,h,t)->{
             switch(step[0]++){

@@ -6,8 +6,14 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
 public class Engine extends Service {
+ ToolRegistry activeRegistry;
  String receipt;
  void saveReceipt(String name,android.net.Uri uri,long bytes,byte[] hash){
+    if(activeRegistry!=null){
+        activeRegistry.generated=uri;activeRegistry.generatedName=name;
+        activeRegistry.generatedMime=prefs.getString("lastMime/"+job.project,"application/octet-stream");
+        activeRegistry.generatedHash=hash.clone();
+    }
     try{receipt=new ArtifactLedger(getNoBackupFilesDir(),job.id).save(name,uri.toString(),bytes,hash);}
     catch(java.io.IOException ex){receipt="";record("Не удалось сохранить подтверждение экспорта.");}
  }
@@ -270,11 +276,13 @@ public class Engine extends Service {
         }
         String invoke(String name,JSONObject args)throws Exception{
             receipt=null;
+            activeRegistry=tools;
             try{return tools.invoke(name,args);}
-            finally{if(!off&&live==Engine.this&&name.matches("movie|slideshow|join|mute"))foreground(false);}
+            finally{activeRegistry=null;if(!off&&live==Engine.this&&name.matches("movie|cut_movie|slideshow|join|mute"))foreground(false);}
         }
         void guard()throws InterruptedException{Engine.this.guard();}
         void record(String msg){Engine.this.record(msg);}
+        void update(String text){if(!remote)store.note(job.id,text);}
         void plan(String text){currentPlan=text;message("План\n"+text);}
         void state(String msg){Engine.this.state(msg);}
         void save(String data){
@@ -291,6 +299,8 @@ public class Engine extends Service {
             if(scoped)return TaskSpace.allows(name);
             broker.scope();
             boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
+            if(name.equals("provider_export")&&tools.approvedOutput&&AutoPolicy.folder(prefs.getInt("policy",1),remote,job.scope,prefs.getString("allow/outputTree","")))return true;
+            if(AutoPolicy.appInfo(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),prefs.getBoolean("allow/appInfo",false),name))return true;
             if(AutoPolicy.share(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),projectOnly?"tree":name))return true;
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
@@ -313,7 +323,7 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/yaf selftest • /yaf help • /compute программа, вход, новый файл (три строки) • /filter путь, фильтры, новый файл (три строки) • /index запрос • /checkpoint файл • /versions файл • /version_diff файл и id с новой строки • /restore_version файл и id с новой строки • /fs_list / • /fs_list /work • /fs_stage путь • /fs_run программа, пути через | и новый файл с новых строк • /web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /py код • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /app_routes имя приложения • /routes пути через | • /photo_filter путь к JPEG или PNG, затем tools/фильтр.py с новой строки • /slideshow пути через |, секунды, аудио или -, заголовок или - с новых строк • /movie 1–12 имён через |, заголовок и по одной подписи на клип через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/yaf selftest • /yaf help • /compute программа, вход, новый файл (три строки) • /filter путь, фильтры, новый файл (три строки) • /index запрос • /checkpoint файл • /versions файл • /version_diff файл и id с новой строки • /restore_version файл и id с новой строки • /fs_list / • /fs_list /work • /fs_stage путь • /fs_run программа, пути через | и новый файл с новых строк • /web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /py код • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /app_routes имя приложения • /routes пути через | • /photo_filter путь к JPEG или PNG, затем tools/фильтр.py с новой строки • /slideshow пути через |, секунды, аудио или -, заголовок или - с новых строк • /provider_export путь проекта • /cut_movie видео через |, интервалы начало-конец в мс через |, аудио или -, заголовок или - с новых строк • /movie 1–12 имён через |, заголовок и по одной подписи на клип через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));

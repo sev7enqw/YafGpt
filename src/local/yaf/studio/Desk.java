@@ -347,7 +347,7 @@ public class Desk extends Activity {
  }
  void autoMode(boolean share){
     if(locked())return;
-    resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/publicWeb",share).putBoolean("allow/projectContext",share).apply();
+    resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/publicWeb",share).putBoolean("allow/appInfo",share).putBoolean("allow/projectContext",share).apply();
  }
  void agentMode(){
     if(!TaskStore.permit(prefs).isEmpty()){
@@ -373,10 +373,21 @@ public class Desk extends Activity {
  }
  void policy(){if(locked())return;
  chat.sheet("Доступ к проекту",rules,i->{
- if(i==2)new AlertDialog.Builder(this).setTitle("Auto · "+prefs.getString("project","Studio"))
- .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом разрешён поиск по словам задания в DuckDuckGo, чтение найденных сайтов и скачивание по найденным ссылкам по запросу. Страницы передаются OpenAI. Не вводи секреты. OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
+ if(i==2){
+ String tree=prefs.getString("tree","");
+ CheckBox output=new CheckBox(this);
+ output.setText("Разрешить фоновую запись готовых результатов Studio в подключённую папку без вопросов. Папка может синхронизироваться с облаком.");
+ AlertDialog.Builder choice=new AlertDialog.Builder(this);
+ if(!tree.isEmpty())choice.setView(output);
+ choice.setTitle("Auto · "+prefs.getString("project","Studio"))
+ .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом разрешён поиск по словам задания в DuckDuckGo и Wikimedia, чтение найденных сайтов и скачивание по найденным ссылкам по запросу. Найденные изображения и видео Wikimedia можно автоматически загрузить в проект и общие Загрузки для задачи. OpenAI получает страницы, результаты поиска, названия и пакеты видимых приложений, отчёты об их версиях, подписях, устройстве и поддерживаемых действиях. Не вводи секреты. OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
  .setNegativeButton("Отмена",null).setNeutralButton("Только локально",(x,y)->autoMode(false))
- .setPositiveButton("С контекстом",(x,y)->autoMode(true)).show();
+ .setPositiveButton("С контекстом",(x,y)->{
+    if(locked())return;
+    autoMode(true);
+    if(output.isChecked()&&tree.equals(prefs.getString("tree","")))prefs.edit().putString("allow/outputTree",tree).apply();
+ }).show();}
+
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}
  });}
  void login(){if(locked())return;

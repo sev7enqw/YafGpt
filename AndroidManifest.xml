@@ -8,7 +8,12 @@
  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
  <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
  <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
- <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+ <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+  <intent><action android:name="android.intent.action.SEND"/><data android:mimeType="*/*"/></intent>
+  <intent><action android:name="android.intent.action.SEND_MULTIPLE"/><data android:mimeType="*/*"/></intent>
+  <intent><action android:name="android.intent.action.EDIT"/><data android:mimeType="*/*"/></intent>
+  <intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="*/*"/></intent>
+ </queries>
  <application android:label="YafGpt Studio" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/Studio">
   <provider android:name="androidx.core.content.FileProvider"
       android:authorities="${applicationId}.exports" android:exported="false"

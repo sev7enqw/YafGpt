@@ -89,6 +89,48 @@ final class Movie {
             frames.add(new EditedMediaItem.Builder(image).setDurationUs(ms*1000L).setFrameRate(30)
                 .setEffects(new Effects(Collections.emptyList(),effects)).build());
         }
+        e.record("Media3 • "+frames.size()+" фото • "+seconds+" с • "+(audio.isEmpty()?"без звука":"внешняя дорожка"));
+        return compose(e,w,frames,duration,audio);
+    }
+    static String cut(Engine e,Workspace w,String paths,String ranges,String audio,String title)throws Exception{
+        if(audio.equals("-"))audio="";
+        if(title.equals("-"))title="";
+        if(title.length()>64)throw new Cloud.Issue("Заголовок до 64 символов.");
+        String[] names=paths.split("[|]",-1);
+        int[][] cuts;
+        try{cuts=Delivery.cuts(ranges,names.length);}
+        catch(IllegalArgumentException ex){throw new Cloud.Issue("Укажи для каждого файла начало-конец в мс. От 250 мс на отрезок, до 120 отрезков и 120 с вместе.");}
+        int duration=0,width=1280,height=720;
+        List<EditedMediaItem> items=new ArrayList<>();
+        for(int i=0;i<names.length;i++){
+            e.guard();
+            File file=Inbox.file(w,names[i]);
+            MediaMetadataRetriever r=new MediaMetadataRetriever();
+            try{
+                r.setDataSource(file.getPath());
+                if(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)==null||
+                    Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))<cuts[i][1])
+                    throw new Cloud.Issue("Нет видео или отрезок выходит за конец файла "+(i+1));
+                if(i==0){
+                    String rotation=r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                    boolean vertical=Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH))<
+                        Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                    if(vertical^("90".equals(rotation)||"270".equals(rotation))){width=720;height=1280;}
+                }
+            }catch(RuntimeException invalid){throw new Cloud.Issue("Не удалось прочитать видео "+(i+1));}
+            finally{r.release();}
+            duration+=cuts[i][1]-cuts[i][0];
+            MediaItem item=new MediaItem.Builder().setUri(Uri.fromFile(file)).setClippingConfiguration(
+                new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(cuts[i][0]).setEndPositionMs(cuts[i][1]).build()).build();
+            List<Effect> effects=new ArrayList<>();
+            effects.add(Presentation.createForWidthAndHeight(width,height,Presentation.LAYOUT_SCALE_TO_FIT));
+            if(i==0&&!title.isEmpty())effects.add(new OverlayEffect(Collections.singletonList(label(title,.68f))));
+            items.add(new EditedMediaItem.Builder(item).setRemoveAudio(true).setEffects(new Effects(Collections.emptyList(),effects)).build());
+        }
+        e.record("Media3 • "+items.size()+" отрезков • "+duration+" мс");
+        return compose(e,w,items,duration,audio);
+    }
+    private static String compose(Engine e,Workspace w,List<EditedMediaItem> frames,int duration,String audio)throws Exception{
         List<EditedMediaItemSequence> layers=new ArrayList<>();
         layers.add(new EditedMediaItemSequence.Builder(frames).build());
         if(!audio.isEmpty()){
@@ -98,7 +140,7 @@ final class Movie {
                 r.setDataSource(track.getPath());
                 if(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)==null||
                     Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))<duration)
-                    throw new Cloud.Issue("Для этого ролика нужна аудиодорожка минимум "+seconds+" с.");
+                    throw new Cloud.Issue("Для этого ролика нужна аудиодорожка минимум "+(duration/1000.0)+" с.");
             }catch(RuntimeException invalid){throw new Cloud.Issue("Не удалось прочитать аудиодорожку.");}
             finally{r.release();}
             MediaItem source=new MediaItem.Builder().setUri(Uri.fromFile(track)).setClippingConfiguration(
@@ -106,7 +148,6 @@ final class Movie {
             EditedMediaItem sound=new EditedMediaItem.Builder(source).setRemoveVideo(true).build();
             layers.add(new EditedMediaItemSequence.Builder(Collections.singletonList(sound)).build());
         }
-        e.record("Media3 • "+frames.size()+" фото • "+seconds+" с • "+(audio.isEmpty()?"без звука":"внешняя дорожка"));
         return export(e,new Composition.Builder(layers).build(),duration*1000L,Boolean.valueOf(!audio.isEmpty()));
     }
     private static String export(Engine e,Composition composition,long expected,Boolean sound)throws Exception{

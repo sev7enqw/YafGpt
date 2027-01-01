@@ -76,7 +76,7 @@ final class Delivery {
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
                 continue;
             }
-            if(out.has("receipt")&&name.matches("avatar|photo_filter|jpg|movie|join|mute|slideshow|pack|zip|pdf")){
+            if(out.has("receipt")&&name.matches("avatar|photo_filter|jpg|cut_movie|movie|join|mute|slideshow|pack|zip|pdf")){
                 String key=out.optString("receipt");
                 if(key.isEmpty()||!verify.valid(key,name)){
                     invalidReceipt=true;
@@ -85,7 +85,7 @@ final class Delivery {
                 String kind=name.matches("avatar|photo_filter|jpg")?"image":name.matches("pack|zip")?"archive":
                     name.equals("pdf")?"pdf":"video";
                 confirmed(kind,key);
-                if(name.equals("slideshow")&&!new JSONObject(call.getString("arguments")).optString("audio").isEmpty())
+                if(name.matches("cut_movie|slideshow")&&!new JSONObject(call.getString("arguments")).optString("audio").isEmpty())
                     confirmed("soundtrack",key);
                 continue;
             }
@@ -102,9 +102,9 @@ final class Delivery {
             else if(name.equals("pdf"))exported("pdf",value);
             else if(name.matches("avatar|jpg"))exported("image",value);
             else if(name.equals("register_tool"))done.add("tool");
-            else if(name.matches("movie|join|mute|slideshow")){
+            else if(name.matches("cut_movie|movie|join|mute|slideshow")){
                 exported("video",value);
-                if(name.equals("slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
+                if(name.matches("cut_movie|slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
                     exported("soundtrack",value);
             }else if(name.matches("write|patch|undo|restore_version|apply_program|compute|filter|transform|fs_run")){
                 done.add("text");
@@ -133,6 +133,21 @@ final class Delivery {
         return !blocked&&!reviewed&&(!missing().isEmpty()||source&&expected.isEmpty()&&last.matches(
             "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|environment|read|fs_list"));
     }
+    static int[][] cuts(String ranges,int count){
+        if(count<1||count>120||ranges.length()>2400)throw new IllegalArgumentException();
+        String[] parts=ranges.split("[|]",-1);
+        if(parts.length!=count)throw new IllegalArgumentException();
+        int[][] result=new int[count][2];
+        long total=0;
+        for(int i=0;i<count;i++){
+            if(!parts[i].matches("[0-9]{1,9}-[0-9]{1,9}"))throw new IllegalArgumentException();
+            String[] ends=parts[i].split("-");
+            int start=Integer.parseInt(ends[0]),end=Integer.parseInt(ends[1]);
+            if(end-start<250||(total+=end-start)>120000)throw new IllegalArgumentException();
+            result[i][0]=start;result[i][1]=end;
+        }
+        return result;
+    }
     static int movieSeconds(int count){
         if(count<1||count>12)throw new IllegalArgumentException("Нужно 1–12 клипов.");
         return 10*count;
@@ -146,8 +161,8 @@ final class Delivery {
     static String[] options(String mime){
         if(mime.matches("image/(jpeg|png)"))return new String[]{"slideshow","photo_filter","export_file","pack"};
         if(mime.equals("image/webp"))return new String[]{"slideshow","export_file","pack"};
-        if(mime.startsWith("audio/"))return new String[]{"slideshow","export_file","pack"};
-        if(mime.startsWith("video/"))return new String[]{"movie","export_file","pack"};
+        if(mime.startsWith("audio/"))return new String[]{"slideshow","cut_movie","export_file","pack"};
+        if(mime.startsWith("video/"))return new String[]{"movie","cut_movie","export_file","pack"};
         if(mime.equals("application/zip")||mime.equals("application/vnd.android.package-archive"))
             return new String[]{"archive_info","unpack","export_file"};
         if(mime.startsWith("text/")||mime.matches("application/(json|xml|javascript)"))

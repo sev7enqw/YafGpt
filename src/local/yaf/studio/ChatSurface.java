@@ -417,6 +417,11 @@ final class ChatSurface {
                 item.setOnClickListener(v->details(id,raw,chat));target.addView(item,F,W);continue;
             }
             bubble(query);
+            for(int i=6;i<r.length;i++){
+                TextView update=label("",15,LIGHT);
+                update.setText(format(r[i]));update.setLineSpacing(px(4),1);
+                update.setTextIsSelectable(true);pad(update,3,9);target.addView(update,F,W);
+            }
             if(d.prefs.contains("webLinks/"+id))action(target,"Ссылки на странице  ›",v->WebPanel.links(this,id));
             String downloaded=d.prefs.getString("download/"+id,"");
             if(!downloaded.isEmpty())action(target,"Открыть загруженный файл  ›",v->d.viewResult(android.net.Uri.parse(downloaded),d.prefs.getString("downloadType/"+id,"*/*")));
@@ -426,7 +431,7 @@ final class ChatSurface {
                 status.setOnClickListener(v->details(id,raw,chat));target.addView(status,W,W);
             }
             if(!answer.isEmpty()){
-                if(!query.startsWith("/"))answer=answer.replaceFirst("^Инструменты не запускались[.] Ответ модели • ","").replaceFirst("^Ответ модели • ","");
+                if(!query.startsWith("/"))answer=answer.replaceFirst("^Инструменты не запускались[.] Ответ модели • ","").replaceFirst("^(.*?)Ответ модели • ","$1");
                 String[] parts=query.startsWith("/")?new String[]{answer}:answer.split("\u0060\u0060\u0060",33);
                 for(int i=0;i<parts.length;i++){
                     boolean code=i%2==1||query.startsWith("/");
@@ -447,8 +452,8 @@ final class ChatSurface {
         sendState();
         Engine e=Engine.live;
         boolean active=here();
-        String plan=active&&e!=null?e.currentPlan:"";
-        if(active&&e!=null&&!e.checklistStatus.isEmpty())plan=e.checklistStatus+"\n"+plan;
+        String plan="";
+        if(active&&e!=null&&!e.checklistStatus.isEmpty())plan=e.checklistStatus;
         activity.setVisibility(Engine.busy&&d.current==0&&Engine.question.isEmpty()?View.VISIBLE:View.GONE);
         activity.setMaxLines(3);activity.setEllipsize(TextUtils.TruncateAt.END);
         activity.setText((active?"Ход работы  ·  ":"В фоне · ")+Engine.stage+"   ›"+(plan.isEmpty()?"":"\n"+plan));
@@ -466,7 +471,7 @@ final class ChatSurface {
             try(Cursor c=TaskStore.get(d).getReadableDatabase().rawQuery(sql,tasks?new String[]{project}:new String[]{project,key})){
                 while(c.moveToNext()){
                     String[] r=new String[6];for(int i=0;i<6;i++)r[i]=c.isNull(i)?"":c.getString(i);
-                    r[5]=toolLabel(r[5].split(" • ",2)[0]);rows.add(r);
+                    r[5]=toolLabel(r[5].split(" • ",2)[0]);rows.add(tasks?r:TaskStore.get(d).withNotes(r));
                 }
                 if(!tasks)Collections.reverse(rows);
                 success=true;

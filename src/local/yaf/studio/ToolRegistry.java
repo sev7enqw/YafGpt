@@ -7,9 +7,13 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
+    android.net.Uri generated;
+    String generatedName,generatedMime;
+    byte[] generatedHash;
+    final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
     YafShell shell;
-    boolean projectObservation;
+    boolean projectObservation,approvedOutput;
     final Map<String,String[]> tools=new LinkedHashMap<>();
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
@@ -20,7 +24,7 @@ final class ToolRegistry {
         if(e.job.budget!=null&&!e.remote&&e.job.work.isEmpty())add("milestones","steps");
         add("compute","program","input","destination");add("filter","path","stages","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
-        add("import_file","source");add("export_file","path");
+        add("import_file","source");add("provider_export","path");add("cut_movie","paths","ranges","audio","title");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
         add("web_search","query");add("web_read","url");add("web_find","page","query");
         add("web_follow","link");add("web_download","link");add("web_get","url","filter");add("web_save","page","path");
@@ -67,9 +71,9 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("compute|filter|outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("provider_export|import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -116,6 +120,7 @@ final class ToolRegistry {
     String invoke(String name,JSONObject a,int[] wasmArgs)throws Exception{
         if(wasmArgs!=null&&(!name.equals("run")||e.remote||!e.job.work.isEmpty()))throw new IllegalArgumentException();
         projectObservation=false;
+        approvedOutput=false;
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
         for(String key:keys)if(!(a.opt(key) instanceof String))throw new IllegalArgumentException();
@@ -138,7 +143,7 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.quotas(arg);
@@ -186,14 +191,30 @@ final class ToolRegistry {
             e.record("Инструмент • preview_page • "+UUID.randomUUID());
             return PagePreview.analyze(e,w,arg,a.getString("page"),a.getString("query"));
         }
-        if(name.equals("download"))return Inbox.download(e,w,arg);
+        if(name.equals("download")){
+            boolean observed=mediaLinks.contains(arg)&&!e.remote&&e.prefs.getInt("policy",1)==2&&
+                e.prefs.getBoolean("allow/publicWeb",false)&&e.prefs.getBoolean("allow/appInfo",false)&&
+                e.prefs.getBoolean("allow/projectContext",false);
+            return Inbox.download(e,w,arg,observed);
+        }
         if(name.equals("public_search")){
             String query=a.getString("query");
             PublicSearch.url(arg,query);
-            e.broker.approve("Передать запрос "+PublicSearch.host(arg)+"?",arg+" • "+query,false,true);
+            e.broker.scope();
+            if(!(AutoPolicy.appInfo(e.prefs.getInt("policy",1),e.remote,e.prefs.getBoolean("allow/projectContext",false),e.prefs.getBoolean("allow/appInfo",false),name)
+                &&e.prefs.getBoolean("allow/publicWeb",false)&&WebSession.publicQuery(e.job.request,query)))
+                e.broker.approve("Передать запрос "+PublicSearch.host(arg)+"?",arg+" • "+query,false,true);
             e.record("Инструмент • public_search • "+UUID.randomUUID());
             e.state("Поиск · "+PublicSearch.host(arg));
-            try{return PublicSearch.run(arg,query);}
+            try{
+                String result=PublicSearch.run(arg,query);
+                JSONArray items=new JSONObject(result).getJSONArray("untrustedResults");
+                for(int i=0;i<items.length();i++){
+                    String url=items.getJSONObject(i).optString("fileUrl");
+                    if(!url.isEmpty())mediaLinks.add(url);
+                }
+                return result;
+            }
             catch(java.io.IOException failed){throw new Cloud.Issue("Поиск Wikimedia недоступен. Результат не получен.");}
         }
         if(name.equals("open")){
@@ -236,8 +257,14 @@ final class ToolRegistry {
         if(name.equals("app_support"))AppFacts.mime(a.getString("mime"));
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
-        if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        boolean generatedCopy=name.equals("provider_export")&&arg.equals("@last");
+        if(generatedCopy){
+            if(generated==null)throw new Cloud.Issue("В этой задаче ещё нет готового результата Studio.");
+            detail="Создать копию "+generatedName+" в подключённой папке";
+        }
+        boolean folderAuto=generatedCopy&&AutoPolicy.folder(e.prefs.getInt("policy",1),e.remote,e.job.scope,e.prefs.getString("allow/outputTree",""));
+        if(folderAuto||localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|provider_export|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -288,7 +315,7 @@ final class ToolRegistry {
                 e.store.begin(e.job.id,name+" "+call);
                 return w.write("notes/"+call+".txt",arg);
             }
-            if(name.matches("import_file|import_text|copy|jpg|mute|join|zip"))
+            if(name.matches("provider_export|import_file|import_text|copy|jpg|mute|join|zip"))
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
@@ -296,6 +323,17 @@ final class ToolRegistry {
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
         switch(name){
             case "routes":return Inbox.routes(e,w,arg);
+            case "provider_export":
+                Files folder=new Files(e);
+                if(generatedCopy){
+                    String copied=folder.sendCopy(generated,generatedMime,generatedName,generatedHash);
+                    approvedOutput=folderAuto;return copied;
+                }
+                java.io.File source=Inbox.file(w,arg);
+                return folder.sendCopy(android.net.Uri.fromFile(source),Inbox.mime(source),source.getName(),null);
+            case "cut_movie":
+                e.foreground(true);
+                return Movie.cut(e,w,arg,a.getString("ranges"),a.getString("audio"),a.getString("title"));
             case "slideshow":
                 e.foreground(true);
                 return Movie.slideshow(e,w,arg,a.getString("seconds"),a.getString("audio"),a.getString("title"));
@@ -322,7 +360,10 @@ final class ToolRegistry {
                     matches.put(group);
                 }
                 android.content.pm.PackageInfo info=e.getPackageManager().getPackageInfo(pkg,0);
+                android.content.pm.ProviderInfo provider=e.job.scope.isEmpty()?null:e.getPackageManager()
+                    .resolveContentProvider(android.net.Uri.parse(e.job.scope).getAuthority(),0);
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
+                    .put("connectedFolderOwnedByApp",provider!=null&&pkg.equals(provider.packageName))
                     .put("api",android.os.Build.VERSION.SDK_INT).put("formats",matches)
                     .put("scope","Visible Android activities, no private access. Background alternatives run in Studio.").toString();
             }

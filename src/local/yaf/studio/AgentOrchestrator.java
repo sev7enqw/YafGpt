@@ -22,6 +22,7 @@ abstract class AgentOrchestrator {
     String projectDigest(String target)throws InterruptedException{return null;}
     boolean verifyReceipt(String id,String tool)throws InterruptedException{return false;}
     void outcome(String status){}
+    void update(String text){}
     void plan(String text){}
     void progress(String text){}
     boolean trackProgress(){return false;}
@@ -205,6 +206,10 @@ abstract class AgentOrchestrator {
     }
     static String instructions(){
         return "Ты YafGpt Studio. Работай на русском. Сообщай короткий план и проверяемый прогресс без внутренних рассуждений. Проверяй результат инструментами. "+
+        "При многошаговой задаче пиши пользователю короткое сообщение вместе с первым вызовом и при существенном результате или изменении плана. Скажи, что удалось проверить и что делаешь дальше. Не пересказывай каждый вызов. "+
+        "Для медиа Wikimedia вызывай public_search, проверь лицензию, автора и формат, затем download по точному fileUrl. Страница категории не является файлом. Найди конкретный источник, проверь условия использования и фактическую загрузку. До вывода о недоступности приложения проверь app_routes и handlers для формата. Если один шаг заблокирован, заверши независимую подготовку исходников. Запрашивай только действительно необходимое. "+
+        "При подключённой папке import_file(source) получает копию, provider_export(path) передаёт новый файл проекта в эту папку с проверкой чтением. Для последнего созданного в этом задании результата Studio (MP4, PNG, PDF, ZIP) передай @last вместо пути, до 128 МиБ, только если пользователь поручил передачу. Это не подтверждает импорт в редактор. "+
+        "cut_movie(paths,ranges,audio,title) собирает MP4 из файлов проекта через |, для каждого укажи диапазон начало-конец в миллисекундах через |, например 250-1750|4000-6200. До 120 отрезков, вместе до 120 с. audio — предоставленный пользователем файл для замены звука или пустая строка для немого видео. title может быть пустым. "+
         "Если нужны артефакты в несколько шагов, в начале вызови outcomes(kinds) один раз. Через | перечисли требуемые конечные результаты из download,text,image,pdf,archive,extract,program,test,tool,video,soundtrack. Для нескольких файлов одного типа обязательно укажи количество через двоеточие (2–99) для image,video,pdf,archive,soundtrack, например image:5|pdf. Не включай промежуточные скачивания. test означает успешный запуск, soundtrack означает добавленную звуковую дорожку. "+
         "После получения исходников вызови routes(paths) с относительными путями проекта через |. Выбирай исполнителя по требуемому результату, а не только по имени приложения. Если приложение не предоставляет фоновый API и пользователь допускает другой способ, продолжай через локальную обработку, конвертацию, создание и проверку собственной утилиты. Не отправляй пользователя вручную выполнять доступные тебе шаги. Если обязательна конкретная программа, не подменяй её молча. "+
         "photo_filter(path,program) создаёт отдельный PNG из JPEG/PNG проекта до 12 Мп. Сначала запиши tools/name.py. MicroPython получает width,height,hist (256 частот яркости), без файлов. Напечатай rgb (поканальные кривые) или mono (цвет по яркости), затем 256 троек целых 0..255 через пробелы. Пример негатива: print('rgb'); далее с новой строки for i in range(256): print(255-i,255-i,255-i). "+
@@ -285,7 +290,7 @@ abstract class AgentOrchestrator {
             }
         }
         boolean reminded=false;
-        int recoveries=0;
+        int recoveries=0,commentOnly=0;
         boolean reviewed=false;
         boolean wantsFile=request.trim().matches("(?isu)^(?:скачай|download)\\s+.+");
         boolean wantsWeb=wantsFile||request.trim().matches("(?isu)^(?:найди в интернете|поищи в интернете|прочитай сайт|прочитай страницу|открой в фоне)\\s+.+");
@@ -304,7 +309,7 @@ abstract class AgentOrchestrator {
             JSONArray rows=infer(history,schema);
             guard();
             if(updateGoal(history,false)){record("Уточнение принято. Перестраиваю план.");continue;}
-            StringBuilder answer=new StringBuilder();
+            StringBuilder answer=new StringBuilder(),comment=new StringBuilder();
             List<JSONObject> calls=new ArrayList<>();
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.getJSONObject(i);
@@ -317,7 +322,11 @@ abstract class AgentOrchestrator {
                     history.put(row);
                 }else if(type.equals("message")){
                     JSONArray parts=row.getJSONArray("content");
-                    for(int j=0;j<parts.length();j++)answer.append(parts.getJSONObject(j).optString("text",""));
+                    StringBuilder target="commentary".equals(row.optString("phase"))?comment:answer;
+                    for(int j=0;j<parts.length();j++){
+                        JSONObject part=parts.getJSONObject(j);
+                        if(part.optString("type","output_text").equals("output_text"))target.append(part.optString("text",""));
+                    }
                 }else if(type.equals("reasoning")){
                     JSONArray summary=row.optJSONArray("summary");
                     if(summary!=null)for(int j=0;j<summary.length();j++){
@@ -328,6 +337,14 @@ abstract class AgentOrchestrator {
                         }
                     }
                     if(row.has("encrypted_content"))history.put(row);
+                }
+            }
+            if(comment.length()>0){
+                update(comment.toString());
+                if(calls.isEmpty()&&answer.length()==0){
+                    if(++commentOnly>2)throw new Failure("Не получен итог после сообщений о ходе работы.");
+                    history.put(new JSONObject().put("role","assistant").put("content",clip(comment.toString(),1200)).put("phase","commentary"));
+                    save(history.toString());continue;
                 }
             }
             if(calls.isEmpty()){
@@ -408,7 +425,7 @@ abstract class AgentOrchestrator {
                 if(!unmet.isEmpty())report+="Проверка не пройдена • "+String.join(", ",unmet)+"\n";
                 return report+notice+"Ответ модели • "+answer;
             }
-            if(answer.length()>0){record("План • "+answer);plan(answer.toString());}
+            if(answer.length()>0){record("План • "+answer);plan(answer.toString());update(answer.toString());}
             boolean allowedBatch=batchable(calls);
             for(JSONObject call:calls){
                 guard();
@@ -418,7 +435,7 @@ abstract class AgentOrchestrator {
                 if(!allowedBatch)result.put("ok",false).put("notDispatched",true).put("error","Use one action per turn or up to six independent local reads. No action was performed.");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
-                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
+                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|provider_export|cut_movie|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String target=AgentChecklist.target(name,args);
                     String before=name.equals("run")?projectDigest(target):null;

@@ -20,6 +20,20 @@ public class AutoChecks {
         check(!AutoPolicy.share(2,true,true,"read"));
         check(!AutoPolicy.share(2,false,false,"read"));
         check(!AutoPolicy.share(1,false,true,"read"));
+        for(String tool:"apps inspect app_support app_routes handlers public_search".split(" ")){
+            check(AutoPolicy.appInfo(2,false,true,true,tool));
+            check(!AutoPolicy.appInfo(2,true,true,true,tool));
+            check(!AutoPolicy.appInfo(2,false,false,true,tool));
+            check(!AutoPolicy.appInfo(2,false,true,false,tool));
+            check(!AutoPolicy.appInfo(1,false,true,true,tool));
+        }
+        for(String tool:"provider_export share_result open photos unknown".split(" "))
+            check(!AutoPolicy.appInfo(2,false,true,true,tool));
+        check(AutoPolicy.folder(2,false,"tree","tree"));
+        check(!AutoPolicy.folder(1,false,"tree","tree"));
+        check(!AutoPolicy.folder(2,true,"tree","tree"));
+        check(!AutoPolicy.folder(2,false,"tree","other"));
+        check(!AutoPolicy.folder(2,false,"",""));
         ModelList m=new ModelList(new JSONObject("{models:[{slug:'small'},{slug:'big',supported_reasoning_levels:[{effort:'high'},{effort:'low'}]},{id:'private',visibility:'hide'}]}"));
         check(m.options.size()==2&&m.accepts("small")&&!m.accepts("small|low"));
         check(m.accepts("big|high")&&!m.accepts("big|xhigh")&&m.options.get("big").get(1).equals("low"));
@@ -28,6 +42,11 @@ public class AutoChecks {
         try{PublicSearch.host("other");throw new AssertionError();}catch(IllegalArgumentException expected){}
         String found=PublicSearch.parse("articles",new JSONObject("{query:{search:[{title:'A',pageid:123,snippet:'<b>X</b>'}]}}"));
         check(found.contains("curid=123")&&!found.contains("<b>"));
+        String media="{query:{pages:[{ns:6,pageid:42,title:'File:A.webm',imageinfo:[{url:'https://upload.wikimedia.org/wikipedia/commons/a/a0/A.webm',mime:'video/webm',size:30,extmetadata:{Artist:{value:'<b>Author</b>'}}}]}]}}";
+        check(PublicSearch.url("videos","test").contains("generator=search"));
+        check(PublicSearch.parse("videos",new JSONObject(media)).contains("Author"));
+        check(!PublicSearch.parse("images",new JSONObject(media)).contains("fileUrl"));
+        check(!PublicSearch.parse("videos",new JSONObject(media.replace("upload.wikimedia.org","example.org"))).contains("fileUrl"));
         File f=new File(args[0],"test.apk");
         try(ZipOutputStream zip=new ZipOutputStream(new FileOutputStream(f))){
             for(String name:new String[]{"AndroidManifest.xml","classes.dex","classes2.dex","lib/arm64-v8a/libtest.so","assets/test","res/a","../outside"}){

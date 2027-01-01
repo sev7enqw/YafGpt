@@ -26,7 +26,7 @@ final class ArtifactLedger {
 
     boolean verify(String id,String tool,Open open,ExportStore.Guard guard)throws InterruptedException{
         if(!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"))return false;
-        String suffix=tool.matches("movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
+        String suffix=tool.matches("movie|cut_movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
             tool.equals("pdf")?"pdf":tool.matches("avatar|photo_filter")?"png":tool.equals("jpg")?"jpg":"";
         if(suffix.isEmpty())return false;
         guard.check();

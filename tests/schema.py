@@ -33,5 +33,14 @@ for version in (1, 2, 3, 4, 5):
     assert db.execute("SELECT request,checkpoint,steering,work FROM task").fetchone() == ("keep","[]","","")
     db.execute("INSERT INTO task(request,work) VALUES ('second','task-key')")
     assert db.execute("SELECT work FROM task ORDER BY id").fetchall() == [("",),("task-key",)]
+    for statement in re.findall(r'db.execSQL\("((?:CREATE TABLE chat_update|CREATE INDEX update_task)[^"]+)"',source):
+        db.execute(statement)
+    insert = re.search(r'execSQL\("(INSERT INTO chat_update[^"]+)"',source).group(1)
+    query = re.search(r'rawQuery\("(SELECT body FROM chat_update[^"]+)"',source).group(1)
+    for i in range(10):
+        for task in (1,1,2):
+            db.execute(insert,(task,str(i),str(i),task))
+    assert db.execute(query,(1,)).fetchall()==[(str(i),) for i in range(9,1,-1)]
+    assert db.execute("SELECT count(*) FROM chat_update").fetchone()==(20,)
     db.close()
-    print(f"PASS SQLite schema v{version} -> v5, previous task and checkpoint intact")
+    print(f"PASS SQLite schema v{version} -> v6, previous task and checkpoint intact")

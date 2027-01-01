@@ -13,8 +13,8 @@ final class ModelSheet {
     final ChatSurface ui;
     final Dialog dialog;
     final LinearLayout body,choices;
-    final TextView status,level;
-    final SeekBar slider,models;
+    final TextView status,title;
+    boolean second;
     final Button save;
     String id,effort;
     List<String> levels=Collections.singletonList("");
@@ -28,29 +28,26 @@ final class ModelSheet {
         win.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         body=d.panel(false);ui.pad(body,18,18);body.setBackground(ui.rounded(0xff202020,26));
         LinearLayout header=ui.row();body.addView(header);
-        TextView title=ui.label("Модель",21,LIGHT);title.setTypeface(Typeface.DEFAULT_BOLD);
+        title=ui.label("Модель",21,LIGHT);title.setTypeface(Typeface.DEFAULT_BOLD);
         ui.flex(header,title);
         TextView close=ui.label("Закрыть",14,MUTED);ui.pad(close,8,12);close.setOnClickListener(v->dialog.dismiss());header.addView(close);
         status=ui.label("",14,MUTED);ui.pad(status,1,8);body.addView(status);
-        models=new Glow();models.setVisibility(View.GONE);models.setContentDescription("Модель из каталога");
-        body.addView(models,-1,d.dp(44));
         ScrollView scroll=new ScrollView(d);choices=d.panel(false);scroll.addView(choices);
         body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        level=ui.label("",15,LIGHT);ui.pad(level,2,8);body.addView(level);
-        slider=new Glow();slider.setContentDescription("Уровень рассуждения");
-        body.addView(slider,-1,d.dp(48));
-        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int i,boolean user){s.invalidate();if(user)update(i);}
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){}
-        });
         save=d.button(body,"Применить",v->{
             if(id==null)return;
             String value=id+"|"+effort;
             d.prefs.edit().putString("selection",value).apply();
             d.model.setText(caption(value));dialog.dismiss();
         });d.accent(save);save.setEnabled(false);save.setAlpha(.45f);
-        slider.setVisibility(View.GONE);
+        save.setVisibility(View.GONE);
+        dialog.setOnKeyListener((box,key,event)->{
+            if(second&&key==KeyEvent.KEYCODE_BACK){
+                if(event.getAction()==KeyEvent.ACTION_UP)title.performClick();
+                return true;
+            }
+            return false;
+        });
         dialog.setContentView(body);
     }
     void show(){
@@ -76,62 +73,57 @@ final class ModelSheet {
     void populate(ModelList list){
         String current=Engine.selected(d.prefs);
         status.setText(list.options.isEmpty()?"Нет доступных моделей":"Для следующих задач · "+list.options.size()+" в каталоге");
-        if(list.options.size()>1)models.setVisibility(View.VISIBLE);
-        if(dialog.isShowing())dialog.getWindow().setLayout(-1,Math.min(d.dp(304+Math.min(5,list.options.size())*52),d.getResources().getDisplayMetrics().heightPixels*4/5));
-        models.setMax(Math.max(0,list.options.size()-1));
-        models.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar s,int i,boolean user){
-                s.invalidate();if(user){
-                    View row=choices.getChildAt(i);
-                    row.performClick();
-                    ((ScrollView)choices.getParent()).scrollTo(0,row.getTop());
-                }
-            }
-            public void onStartTrackingTouch(SeekBar s){}
-            public void onStopTrackingTouch(SeekBar s){}
-        });
+        choices.removeAllViews();second=false;save.setVisibility(View.GONE);
+        title.setText("Модель");title.setOnClickListener(null);
         List<String> ordered=new ArrayList<>(list.options.keySet());
         ordered.sort(Comparator.comparingInt(ModelList::tier));
         for(String key:ordered){
-            TextView t=ui.action(choices,caption(key),v->{
+            boolean selected=key.equals(id==null?ModelList.id(current):id);
+            TextView t=ui.action(choices,caption(key)+(selected?"    ✓":"    ›"),v->{
+                String last=key.equals(id)?effort:key.equals(ModelList.id(current))?ModelList.effort(current):"";
                 id=key;levels=list.options.get(key);
-                models.setVisibility(choices.getChildCount()>1?View.VISIBLE:View.GONE);
-                models.setProgress(choices.indexOfChild(v));
-                status.setText(caption(key)+"   ·   "+(models.getProgress()+1)+" из "+choices.getChildCount());
-                for(int i=0;i<choices.getChildCount();i++){
-                    TextView item=(TextView)choices.getChildAt(i);
-                    item.setText(caption((String)item.getTag())+(item==v?"   ✓":""));
-                    item.setBackground(d.touch(item==v?0xff393939:0));
+                second=true;title.setText("‹   Уровень рассуждений");
+                title.setOnClickListener(back->populate(list));
+                status.setText(caption(key));choices.removeAllViews();
+                ((ScrollView)choices.getParent()).scrollTo(0,0);
+                for(int i=0;i<levels.size();i++){
+                    int index=i;
+                    ui.action(choices,"",row->update(index));
                 }
-                int index=key.equals(ModelList.id(current))?Math.max(0,levels.indexOf(ModelList.effort(current))):0;
-                slider.setVisibility(levels.size()>1?View.VISIBLE:View.GONE);
-                slider.setMax(levels.size()-1);slider.setProgress(index);update(index);
-                save.setEnabled(true);save.setAlpha(1);
+                update(Math.max(0,levels.indexOf(last)));
+                save.setVisibility(View.VISIBLE);save.setEnabled(true);save.setAlpha(1);
             });
-            t.setTag(key);
-        }
-        for(int i=0;i<choices.getChildCount();i++)if(choices.getChildAt(i).getTag().equals(ModelList.id(current))){
-            View selected=choices.getChildAt(i);
-            selected.performClick();
-            selected.post(()->{if(selected.getParent()==choices)((ScrollView)choices.getParent()).scrollTo(0,selected.getTop());});
+            if(selected)t.setBackground(d.touch(0xff393939));
         }
     }
-    void update(int i){
-        effort=levels.get(i);
-        level.setText("Рассуждение   ·   "+(effort.isEmpty()?"По умолчанию":effort));
-        slider.setContentDescription(level.getText());
+    static String name(String key){
+        int n=ModelList.levels.indexOf(key)+1;
+        return new String[]{"По умолчанию","Без рассуждений","Минимальный","Низкий","Средний","Высокий","Максимальный"}[n];
     }
-    class Glow extends SeekBar{
-        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        Glow(){super(ModelSheet.this.d);setThumb(null);setProgressDrawable(new ColorDrawable(0));setLayerType(LAYER_TYPE_SOFTWARE,null);ui.pad(this,14,0);}
-        protected synchronized void onDraw(Canvas c){
-            float a=getPaddingLeft(),b=getWidth()-getPaddingRight(),y=getHeight()/2f;
-            float dx=(b-a)/Math.max(1,getMax()),x=a+dx*getProgress();
-            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(d.dp(4));p.setColor(0xff484848);c.drawLine(a,y,b,y,p);
-            p.setColor(0xffb7d7ff);p.setShadowLayer(d.dp(8),0,0,0xff669cff);c.drawLine(a,y,x,y,p);
-            p.clearShadowLayer();
-            for(int i=0;i<=getMax()&&getMax()<20;i++){p.setColor(i<=getProgress()?0xffffffff:0xff888888);c.drawCircle(a+dx*i,y,d.dp(3),p);}
-            p.setColor(Color.WHITE);p.setShadowLayer(d.dp(11),0,0,0xff75b1ff);c.drawCircle(x,y,d.dp(9),p);p.clearShadowLayer();
+    void update(int selected){
+        effort=levels.get(selected);
+        for(int i=0;i<levels.size();i++){
+            TextView t=(TextView)choices.getChildAt(i);
+            t.setText(name(levels.get(i))+(i==selected?"    ✓":""));
+            t.setSelected(i==selected);
+            t.setBackground(d.touch(i==selected?0xff313339:0));
+            if(t.getTag() instanceof android.animation.ValueAnimator)((android.animation.ValueAnimator)t.getTag()).cancel();
+            t.getPaint().setShader(null);
+            if(i==selected&&i>0)shine(t,ModelList.levels.indexOf(effort)+1);
         }
+    }
+    void shine(TextView t,int rank){
+        float width=d.dp(80+rank*18);
+        LinearGradient g=new LinearGradient(0,0,width,0,new int[]{0xffbbd6ff,0xffffffff,
+            rank>=5?0xffe6acff:0xff99ecff,0xffbbd6ff},null,Shader.TileMode.CLAMP);
+        Matrix matrix=new Matrix();
+        android.animation.ValueAnimator a=android.animation.ValueAnimator.ofFloat(0,1);
+        t.setTag(a);a.setDuration(640+rank*110);
+        a.addUpdateListener(v->{
+            if(!dialog.isShowing()||t.getParent()!=choices){a.cancel();return;}
+            matrix.setTranslate((t.getWidth()+width)*(float)v.getAnimatedValue()-width,0);
+            g.setLocalMatrix(matrix);t.getPaint().setShader(g);t.invalidate();
+        });
+        a.start();
     }
 }

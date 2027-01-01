@@ -11,16 +11,17 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,5);}
+    private TaskStore(Context c){super(c,"tasks.db",null,6);}
     private static void createGrants(SQLiteDatabase db){
         db.execSQL("CREATE TABLE agent_run(task INTEGER PRIMARY KEY, permit TEXT NOT NULL, wall INTEGER NOT NULL, elapsed INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, restarts INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 1)");
     }
     public void onCreate(SQLiteDatabase db){
-        createGrants(db);
+        createGrants(db);createUpdates(db);
         db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
     public void onUpgrade(SQLiteDatabase db,int old,int next){
+        if(old<6)createUpdates(db);
         if(old<5)createGrants(db);
         if(old==1)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
         if(old<3)db.execSQL("ALTER TABLE task ADD COLUMN work TEXT NOT NULL DEFAULT ''");
@@ -30,6 +31,25 @@ final class TaskStore extends SQLiteOpenHelper {
         }
     }
     static final java.util.concurrent.atomic.AtomicLong changes=new java.util.concurrent.atomic.AtomicLong();
+    private static void createUpdates(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE chat_update(id INTEGER PRIMARY KEY, task INTEGER NOT NULL, body TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX update_task ON chat_update(task,id)");
+    }
+    void note(long task,String text){
+        String body=text.trim();
+        if(body.isEmpty())return;
+        if(body.length()>1200)body=body.substring(0,1200)+"…";
+        getWritableDatabase().execSQL("INSERT INTO chat_update(task,body) SELECT ?,? WHERE ? <> coalesce((SELECT body FROM chat_update WHERE task=? ORDER BY id DESC LIMIT 1),'')",new Object[]{task,body,body,task});
+        changes.incrementAndGet();
+    }
+    String[] withNotes(String[] row){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM chat_update WHERE task=? ORDER BY id DESC LIMIT 8",new String[]{row[0]})){
+            String[] result=Arrays.copyOf(row,row.length+c.getCount());
+            int at=result.length;
+            while(c.moveToNext())result[--at]=c.getString(0);
+            return result;
+        }
+    }
     boolean steer(long id,String message){
         if(message.isEmpty()||message.length()>4000)return false;
         SQLiteDatabase db=getWritableDatabase();
