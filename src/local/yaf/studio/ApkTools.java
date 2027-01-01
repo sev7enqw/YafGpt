@@ -22,11 +22,39 @@ final class ApkTools {
         if(check==null)throw new IOException("Не удалось прочитать изображение");
         check.recycle();
     }
+    private static String manifest(Engine engine,Workspace workspace,String path)throws Exception{
+        File apk=Workspace.safe(workspace.root,path).toFile();
+        if(!apk.isFile()||apk.length()>ApkResources.MAX||!ApkResources.ext(path).equals("apk"))
+            throw new Cloud.Issue("Выбери APK проекта до 128 МиБ.");
+        try(ZipFile zip=new ZipFile(apk)){ApkResources.validate(zip);}
+        android.content.pm.PackageInfo info=engine.getPackageManager().getPackageArchiveInfo(
+            apk.getAbsolutePath(),android.content.pm.PackageManager.GET_ACTIVITIES|
+            android.content.pm.PackageManager.GET_SERVICES|android.content.pm.PackageManager.GET_PROVIDERS|
+            android.content.pm.PackageManager.GET_RECEIVERS);
+        if(info==null||info.applicationInfo==null)
+            throw new Cloud.Issue("Android не распознал манифест. Для split используй базовый APK.");
+        ApplicationInfo app=info.applicationInfo;
+        JSONArray screens=new JSONArray();
+        if(info.activities!=null)for(android.content.pm.ActivityInfo activity:info.activities){
+            if(screens.length()>=40)break;
+            if(activity.name!=null&&activity.name.length()<=180)screens.put(activity.name);
+        }
+        return new JSONObject().put("package",info.packageName).put("versionName",info.versionName)
+            .put("versionCode",info.getLongVersionCode()).put("minSdk",app.minSdkVersion)
+            .put("targetSdk",app.targetSdkVersion).put("themeId",app.theme).put("iconId",app.icon)
+            .put("activities",info.activities==null?0:info.activities.length).put("activitySample",screens)
+            .put("services",info.services==null?0:info.services.length)
+            .put("providers",info.providers==null?0:info.providers.length)
+            .put("receivers",info.receivers==null?0:info.receivers.length)
+            .put("apkSha256",ApkPatch.sha(apk)).toString();
+    }
     static String invoke(Engine e,Workspace w,String op,String arg,JSONObject args)throws Exception{
         try{
-            if(!op.equals("apk_import"))return ApkResources.run(w,op,arg,args,ApkTools::image);
-            if(!Launcher.installed(e).containsKey(arg))throw new Cloud.Issue("Выбери пакет из /apps.");
+            if(op.equals("apk_manifest"))return manifest(e,w,arg);
+            if(!op.equals("apk_import")&&!op.equals("apk_style"))return ApkResources.run(w,op,arg,args,ApkTools::image);
+            if(!Launcher.installed(e).containsKey(arg))throw new Cloud.Issue("Приложение больше не доступно.");
             ApplicationInfo info=e.getPackageManager().getApplicationInfo(arg,0);
+            if(op.equals("apk_style"))return ApkStyle.run(e,w,info,args);
             String[] splits=info.splitPublicSourceDirs;
             int count=splits==null?0:splits.length;
             int part=Integer.parseInt(args.getString("part"));
@@ -40,7 +68,7 @@ final class ApkTools {
             try(InputStream input=new FileInputStream(file)){
                 saved=Transfers.save(w,input,part==0?"base.apk":"split-"+part+".apk",file.length(),(n,total)->e.guard());
             }
-            return "Проверена копия • "+saved+" • часть "+part+" из 0…"+count+
+            return "Проверена копия • "+arg+" • "+saved+" • часть "+part+" из 0…"+count+
                 (count>0?" • Раздельная установка. Одна часть не является полным приложением.":"");
         }catch(Cloud.Issue ex){throw ex;}
         catch(InterruptedIOException interrupted){e.guard();throw new InterruptedException();}

@@ -218,6 +218,10 @@ public class Engine extends Service {
  boolean scoped=!job.work.isEmpty();
  if(scoped)activateTask();
  String raw=s.trim();
+ if(!remote&&!scoped&&job.checkpoint==null&&job.budget==null&&prefs.contains("oauth")){
+    String direct=Navigation.iconRequest(raw);
+    if(!direct.isEmpty())raw=direct;
+ }
  if(!raw.startsWith("/")&&!prefs.contains("oauth")&&job.checkpoint==null)raw=Navigation.route(s);
  ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
@@ -324,10 +328,17 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/apk_import пакет • /apk_list путь • /apk_extract путь, ресурс, результат • /apk_customize путь, ресурс, замена, результат (аргументы с новой строки) • /player • /playback пакет и команда с новой строки • /provider_export путь или @last • /fs_send путь и имя с новой строки • /yaf selftest • /yaf help • /compute программа, вход, новый файл (три строки) • /filter путь, фильтры, новый файл (три строки) • /index запрос • /checkpoint файл • /versions файл • /version_diff файл и id с новой строки • /restore_version файл и id с новой строки • /fs_list / • /fs_list /work • /fs_stage путь • /fs_run программа, пути через | и новый файл с новых строк • /web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /py код • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /app_routes имя приложения • /routes пути через | • /photo_filter путь к JPEG или PNG, затем tools/фильтр.py с новой строки • /slideshow пути через |, секунды, аудио или -, заголовок или - с новых строк • /provider_export путь проекта • /cut_movie видео через |, интервалы начало-конец в мс через |, аудио или -, заголовок или - с новых строк • /movie 1–12 имён через |, заголовок и по одной подписи на клип через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/apk_style приложение, icon или путь PNG, #RRGGBB • /apk_import название или пакет • /apk_manifest путь • /apk_tree путь • /apk_diff оригинал, копия • /apk_plan путь, JSON замен • /apk_patch путь, план, результат • /apk_list путь • /apk_extract путь, ресурс, результат • /apk_customize путь, ресурс, замена, результат (аргументы с новой строки) • /player • /playback пакет и команда с новой строки • /provider_export путь или @last • /fs_send путь и имя с новой строки • /yaf selftest • /yaf help • /compute программа, вход, новый файл (три строки) • /filter путь, фильтры, новый файл (три строки) • /index запрос • /checkpoint файл • /versions файл • /version_diff файл и id с новой строки • /restore_version файл и id с новой строки • /fs_list / • /fs_list /work • /fs_stage путь • /fs_run программа, пути через | и новый файл с новых строк • /web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /py код • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /app_routes имя приложения • /routes пути через | • /photo_filter путь к JPEG или PNG, затем tools/фильтр.py с новой строки • /slideshow пути через |, секунды, аудио или -, заголовок или - с новых строк • /provider_export путь проекта • /cut_movie видео через |, интервалы начало-конец в мс через |, аудио или -, заголовок или - с новых строк • /movie 1–12 имён через |, заголовок и по одной подписи на клип через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
- return tools.invoke(name,tools.parse(name,arg));
+ String result=tools.invoke(name,tools.parse(name,arg));
+ if(name.equals("apk_style")){
+    JSONObject change=new JSONObject(result);
+    return "Цвет изменён в копии • "+change.getString("color")+"\n"+change.getString("report")+
+        (change.getBoolean("split")?"\nИзменена только одна часть split-пакета.":"")+
+        "\nУстановленное приложение оставлено без изменений.";
+ }
+ return result;
  }
  String executePlan(String raw)throws Exception{
     Plan plan=new Plan(raw);

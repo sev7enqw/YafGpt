@@ -11,6 +11,10 @@ public class Checks {
     public static void main(String[] args){
         java.util.Map<String,String> apps=new java.util.HashMap<>();
         apps.put("org.example.one","My Notes");
+        check(Navigation.iconRequest("Перекрась иконку My Notes в синий").equals("/apk_style My Notes\nicon\n#0000ff"));
+        check(Navigation.iconRequest("Кастомизируй иконку приложения Notes в #aBC987.").equals("/apk_style Notes\nicon\n#abc987"));
+        check(Navigation.iconRequest("Перекрась иконку Notes в чёрный и отправь").isEmpty());
+        check(Navigation.iconRequest("Перекрась иконку Notes\nв синий").isEmpty());
         check(Navigation.match(apps,"my-notes").equals("org.example.one"));
         check(Navigation.match(apps,"my").isEmpty());
         apps.put("org.example.two","MY NOTES");

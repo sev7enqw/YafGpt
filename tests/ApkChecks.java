@@ -64,6 +64,28 @@ public class ApkChecks {
         denied("customize","app.apk",theme,"result.json","bad.apk");
         check(Thread.interrupted());
         check(!Files.exists(w.root.resolve("bad.apk")));
+        JSONArray changes=new JSONArray()
+            .put(new JSONObject().put("entry",theme).put("source","result.json"))
+            .put(new JSONObject().put("entry","assets/icon.png").put("source","changed.png"));
+        ApkResources.ImageCheck checkImage=(ext,data)->{if(javax.imageio.ImageIO.read(new ByteArrayInputStream(data))==null)throw new IOException();};
+        String plan=ApkResources.run(w,"apk_plan","app.apk",new JSONObject().put("changes",changes.toString()),checkImage);
+        JSONObject request=new JSONObject().put("recipe",plan).put("destination","batch.apk");
+        w.patch("result.json","dark","blue");
+        try{ApkResources.run(w,"apk_patch","app.apk",request,checkImage);throw new AssertionError();}
+        catch(IOException expected){}
+        check(!Files.exists(w.root.resolve("batch.apk")));
+        w.patch("result.json","blue","dark");
+        try{ApkResources.run(w,"apk_patch","image.apk",request,checkImage);throw new AssertionError();}
+        catch(IOException expected){}
+        check(!Files.exists(w.root.resolve("batch.apk")));
+        ApkResources.run(w,"apk_patch","app.apk",request,checkImage);
+        JSONObject delta=new JSONObject(ApkResources.run(w,"apk_diff","app.apk",
+            new JSONObject().put("other","batch.apk").put("offset","0"),null));
+        check(delta.getInt("total")==2&&delta.getInt("outsideEditableResources")==0);
+        JSONObject tree=new JSONObject(ApkResources.run(w,"apk_tree","app.apk",
+            new JSONObject().put("query",".dex").put("offset","0"),null));
+        check(tree.getInt("matches")==1&&!tree.getJSONArray("resources").getJSONObject(0).getBoolean("editable"));
+        System.out.println("PASS batch preview, changed replacement, wrong base, verified diff, DEX inventory");
         if(args.length==3){
             Files.copy(new File(args[2]).toPath(),w.root.resolve("studio.apk"));
             JSONObject page=new JSONObject(ApkResources.run(w,"apk_list","studio.apk",

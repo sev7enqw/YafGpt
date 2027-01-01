@@ -10,6 +10,12 @@ final class Workspace {
     final Path root,history;
     static final int TEXT=128*1024;
     static final long MAX=64L<<20;
+    // Desktop CLI stages output in the selected directory on the same filesystem.
+    Workspace(Path folder)throws IOException{
+        root=folder.toRealPath();
+        if(!java.nio.file.Files.isDirectory(root))throw new IOException("directory");
+        history=root;
+    }
     Workspace(File base,String project)throws IOException {
         if(!project.matches("[\\p{L}0-9_-]{1,48}"))throw new IllegalArgumentException();
         root=java.nio.file.Files.createDirectories(base.toPath().resolve("projects").resolve(project)).toRealPath();

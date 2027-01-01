@@ -345,6 +345,12 @@ final class ChatSurface {
             case "search_app":return "Поиск в приложении";
             case "share_text":case "share_result":return "Передача приложению";
             case "apk_import":return "Копирование пакета";
+            case "apk_style":return "Перекраска ресурса приложения";
+            case "apk_tree":return "Структура APK";
+            case "apk_manifest":return "Манифест приложения";
+            case "apk_diff":return "Сравнение пакетов";
+            case "apk_plan":return "Предпросмотр патча";
+            case "apk_patch":return "Применение патча";
             case "apk_list":return "Поиск ресурсов APK";
             case "apk_extract":return "Извлечение ресурса";
             case "apk_customize":return "Создание копии APK";

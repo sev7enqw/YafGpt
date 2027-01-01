@@ -333,6 +333,10 @@ public class Probe extends Activity {
                         try(OutputStream out=new FileOutputStream(w.root.resolve("blue.png").toFile())){
                             if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("png");
                         }finally{bitmap.recycle();}
+                        byte[] tinted=ApkStyle.tint(java.nio.file.Files.readAllBytes(w.root.resolve("blue.png")),0xffcc4411);
+                        android.graphics.Bitmap decoded=android.graphics.BitmapFactory.decodeByteArray(tinted,0,tinted.length);
+                        if(decoded==null||decoded.getPixel(0,0)!=0xffcc4411)throw new IOException("tint");
+                        decoded.recycle();
                         JSONObject params=new JSONObject().put("entry",entry).put("source","blue.png").put("destination","new.apk");
                         ApkResources.run(w,"apk_customize","base.apk",params,ApkTools::image);
                         ApkResources.run(w,"apk_extract","new.apk",params.put("destination","test.png"),ApkTools::image);

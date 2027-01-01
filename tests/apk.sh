@@ -31,10 +31,11 @@ with zipfile.ZipFile(sys.argv[1],"a") as z:
     z.writestr("META-INF/services/example",b"keep")
     z.write(sys.argv[2],"classes.dex")
 PY
-javac -cp "$jar" -d "$tmp" src/local/yaf/studio/{ApkResources,Workspace,Versions}.java tests/ApkChecks.java
+javac -cp "$jar" -d "$tmp" src/local/yaf/studio/{ApkResources,ApkPatch,Workspace,Versions}.java tests/ApkChecks.java
 java -cp "$tmp:$jar" local.yaf.studio.ApkChecks "$tmp" "$tmp/app.apk" "$@"
 "$aapt" dump badging "$tmp/projects/test/out.apk" | grep "^package: name='test.local.fixture'"
 
+"$tools/zipalign" -c -P 16 4 "$tmp/projects/test/out.apk"
 "$tools/zipalign" -P 16 4 "$tmp/projects/test/out.apk" "$tmp/aligned.apk"
 keytool -genkeypair -keystore "$tmp/test.jks" -alias fixture -storepass changeit -keypass changeit -dname CN=Fixture -keyalg RSA -validity 1
 "$tools/apksigner" sign --ks "$tmp/test.jks" --ks-pass pass:changeit --min-sdk-version 29 --out "$tmp/signed.apk" "$tmp/aligned.apk"
@@ -42,6 +43,7 @@ keytool -genkeypair -keystore "$tmp/test.jks" -alias fixture -storepass changeit
 "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
 
 if [[ $# -eq 1 ]]; then
+    "$tools/zipalign" -c -P 16 4 "$tmp/projects/test/studio-copy.apk"
     "$tools/zipalign" -P 16 4 "$tmp/projects/test/studio-copy.apk" "$tmp/studio.apk"
     "$tools/apksigner" sign --ks "$tmp/test.jks" --ks-pass pass:changeit "$tmp/studio.apk"
     "$tools/apksigner" verify "$tmp/studio.apk"

@@ -25,6 +25,12 @@ final class ToolRegistry {
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
             add("apk_import","package","part");
+            add("apk_style","app","resource","color");
+            add("apk_manifest","path");
+            add("apk_tree","path","query","offset");
+            add("apk_diff","path","other","offset");
+            add("apk_plan","path","changes");
+            add("apk_patch","path","recipe","destination");
             add("apk_list","path","query","offset");
             add("apk_extract","path","entry","destination");
             add("apk_customize","path","entry","source","destination");
@@ -94,7 +100,8 @@ final class ToolRegistry {
     }
     JSONObject parse(String op,String arg)throws Exception{
         if(op.equals("apk_import")&&!arg.contains("\n"))arg+="\n0";
-        if(op.equals("apk_list")){
+        if(op.equals("apk_diff")&&arg.indexOf('\n')>=0&&arg.indexOf('\n')==arg.lastIndexOf('\n'))arg+="\n0";
+        if(op.equals("apk_tree")||op.equals("apk_list")){
             if(!arg.contains("\n"))arg+="\n";
             if(arg.indexOf('\n')==arg.lastIndexOf('\n'))arg+="\n0";
         }
@@ -122,7 +129,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -289,8 +296,14 @@ final class ToolRegistry {
         if(name.equals("app_support"))AppFacts.mime(a.getString("mime"));
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
+        String apkArg=arg;
+        if(name.equals("apk_import")||name.equals("apk_style")){
+            String packageName=Launcher.resolve(e,arg);
+            detail="Локальная копия • "+packageName+"\n"+detail;
+            apkArg=packageName;
+        }
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("apk_style|apk_manifest|apk_tree|apk_plan|apk_patch|apk_diff|apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -345,7 +358,7 @@ final class ToolRegistry {
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
-        if(name.startsWith("apk_"))return ApkTools.invoke(e,w,name,arg,a);
+        if(name.startsWith("apk_"))return ApkTools.invoke(e,w,name,apkArg,a);
         if(name.equals("file_info")||name.matches("archive_info|unpack|movie")&&(arg.startsWith("inbox/")||e.job.scope.isEmpty()))
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
         switch(name){
