@@ -45,6 +45,13 @@ final class YafKernel {
                 format="ELF";int m=(b[18]&255)|((b[19]&255)<<8);
                 cpu=arch(b[5]==2?((m&255)<<8)|(m>>8):m);
                 details.put("bits",b[4]==2?64:b[4]==1?32:0);
+                if(cpu.equals("x86_64")){
+                    try{
+                        X64Guest.read(file);
+                        runtime="YafX64";
+                        details.put("profile","static ELF64 subset, virtual stdin/stdout/exit, no libc");
+                    }catch(IOException unsupported){details.put("unsupported",true);}
+                }
             }else if(n>=2&&b[0]=='M'&&b[1]=='Z'){
                 format="MZ";
                 if(n==64){
@@ -75,7 +82,7 @@ final class YafKernel {
             .put("runtime",runtime).put("dependenciesChecked",false).put("executed",false);
     }
     static String help(){
-        return "pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · run FILE.wasm · wasm N [N ...] -- FILE · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
+        return "selftest · pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · run FILE.wasm · run FILE.elf · stream FILE | grep TEXT | wc -l · wasm N [N ...] -- FILE · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
             "/work  /tools  /exports  /phone/gallery/YYYY-MM  /phone/applications  /phone/documents\\n"+
             "Фильтры через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N, wc -l. Пробелы в пути допустимы. Нет системной оболочки или подстановок.";
     }

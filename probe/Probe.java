@@ -303,7 +303,12 @@ public class Probe extends Activity {
                     report=Sandbox.executeBytes(this,mul,4,new int[]{-6,7});
                     if(report.code!=0||!report.text.equals("-42"))throw new IOException(report.report());
                     if(Sandbox.executeBytes(this,mul,4).code==0)throw new IOException("missing arguments accepted");
-                    Log.i("YafTest","PASS isolated WAMR 42, -42, missing arguments rejected");
+                    String checks=ComputeDiagnostics.run(job->Sandbox.executeJob(this,job));
+                    Log.i("YafTest",checks);
+                    Workspace scratch=new Workspace(getFilesDir(),"VerifyBatch");
+                    String saved=ComputeJob.publish(scratch,"result.tsv","x\t2\nx\t3");
+                    if(!StreamFilter.run(scratch,"result.tsv","column 2 | sum").equals("5"))throw new IOException(saved);
+                    Log.i("YafTest","PASS isolated WAMR 1024, x86-64 echo, stream");
                     return;
                 }
                 if("curve".equals(getIntent().getStringExtra("suite"))){curveTest();return;}

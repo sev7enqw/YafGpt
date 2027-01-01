@@ -3,9 +3,9 @@ package local.yaf.studio;
 // Local execution and disclosure are separate grants. Unknown tools never inherit either.
 final class AutoPolicy {
     static boolean local(int mode,boolean remote,String tool){
-        return mode==2&&!remote&&tool.matches("handlers|apply_program|js|py|run|analyze|transform|write|patch|pack|apps|inspect|app_support|app_routes|photos|photo_filter|slideshow|movie|archive_info");
+        return mode==2&&!remote&&tool.matches("handlers|apply_program|compute|filter|js|py|run|analyze|transform|write|patch|pack|apps|inspect|app_support|app_routes|photos|photo_filter|slideshow|movie|archive_info");
     }
     static boolean share(int mode,boolean remote,boolean consent,String tool){
-        return mode==2&&!remote&&consent&&tool.matches("use_tool|register_tool|tool_catalog|outcomes|routes|photo_filter|slideshow|index|checkpoint|versions|version_diff|programs|apply_program|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|py|run|analyze|transform");
+        return mode==2&&!remote&&consent&&tool.matches("use_tool|register_tool|tool_catalog|outcomes|routes|photo_filter|slideshow|index|checkpoint|versions|version_diff|programs|apply_program|compute|filter|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|py|run|analyze|transform");
     }
 }

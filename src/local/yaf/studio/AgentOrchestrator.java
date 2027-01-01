@@ -120,11 +120,11 @@ abstract class AgentOrchestrator {
             JSONObject call=calls.remove(id);
             if(call==null)continue;
             String name=call.getString("name");
-            if(!name.matches("run|write|patch|undo|transform"))continue;
+            if(!name.matches("run|write|patch|undo|transform|compute|filter"))continue;
             JSONObject args;
             try{args=new JSONObject(call.getString("arguments"));}
             catch(JSONException invalid){continue;}
-            String path=args.optString(name.equals("transform")?"destination":"path");
+            String path=args.optString(name.matches("transform|compute|filter")?"destination":"path");
             if(path.isEmpty())continue;
             JSONObject output=new JSONObject(row.getString("output"));
             if(name.equals("run")){
@@ -218,7 +218,9 @@ abstract class AgentOrchestrator {
         "Используй print для результата, например print(Object.keys(input).length). Не запрашивай передачу исходных данных, если достаточно локального расчёта. "+
         "Для повторного использования и локальных форм создай через write файл tools/имя.yaf.json. Обязательные поля: description, version вида 1.0.0, runtime QuickJS или MicroPython, dependencies и permissions пустые массивы, code читает input и вызывает print, fields от 1 до 8 объектов key из строчных латинских букв и type text или slider (целое 0..100), tests от 1 до 5 объектов с input (объект по полям) и expected (строка без пробелов по краям). "+
         "Затем register_tool(path) реально проверит тесты. При исправлении повтори регистрацию. tool_catalog() выдаёт каталог, use_tool(path,input) принимает input в виде JSON-строки. Не вводи пароли. "+
-        "YafOS: yaf(command) принимает команду без системного shell и подстановок. До 8 фильтров через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N и wc -l. help, pwd, ls, cd, cat, grep, inspect, run, env, tools. inspect определяет формат, run выбирает QuickJS для .js, MicroPython для .py или WAMR для бинарного WASM v1 до 128 КиБ, только экспорт run с 0–16 параметрами i32 и результатом i32 без памяти, старта и импортов. Для аргументов используй yaf(command) с командой wasm 6 7 -- tools/mul.wasm (десятичные знаковые i32), без аргументов run FILE. "+
+        "В локальном проекте compute(program,input,destination) принимает пути проекта. Для .wasm укажи UTF-8 таблицу 1–1024 строк по 1–16 десятичных i32 с разделителем запятая, пробел или табуляция без заголовка. Результат — столбец ответов. Для статического ELF64 x86-64 из ограниченного профиля YafX64 input поступает на stdin, до 32 КиБ. run ELF использует пустой stdin. Нет libc, ядра Linux или доступа к Android. "+
+        "Для UTF-8 файлов до 16 МиБ используй yaf(command) с командой stream FILE | grep TEXT | wc -l. Для сохранения filter(path,stages,destination), например stages=column 2 | sum. Фильтры: grep TEXT, exclude TEXT, trim, upper, lower, uniq, column N для TSV, head N, tail N, sum, min, max, wc -l. До 8 стадий. compute и filter создают новый файл. Проверь его чтением. "+
+        "YafOS: yaf(command) принимает команду без системного shell и подстановок. До 8 фильтров через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N и wc -l. selftest проверяет WAMR и YafX64 на фиксированных данных. help, pwd, ls, cd, cat, grep, inspect, run, env, tools. inspect определяет формат, run выбирает QuickJS для .js, MicroPython для .py или WAMR для бинарного WASM v1 до 128 КиБ, только экспорт run с 0–16 параметрами i32 и результатом i32 без памяти, старта и импортов. Для аргументов используй yaf(command) с командой wasm 6 7 -- tools/mul.wasm (десятичные знаковые i32), без аргументов run FILE. "+
         "index(query) ищет в локальном проекте по пути и MIME. checkpoint(path), versions(path), version_diff(path,id) для сравнения с текущим файлом до отката, restore_version(path,id) для текстов проекта. Перед значительными изменениями сделай снимок, проверь diff и результаты. "+
         "Если нет подходящего исполнителя, найди документированный формат и попробуй написать локальную утилиту для данных в рамках ограничений. Не обещай запуск отсутствующей среды. "+
         "Встроенная среда телефона: fs_list(path,offset) перечисляет каталог, начни с / и строки 0, каталоги с [dir] передавай без пометки. "+
@@ -395,7 +397,7 @@ abstract class AgentOrchestrator {
                 if(!allowedBatch)result.put("ok",false).put("notDispatched",true).put("error","Use one action per turn or up to six independent local reads. No action was performed.");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
-                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
+                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String value=invoke(name,args);
                     String key=receiptId();

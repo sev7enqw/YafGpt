@@ -251,7 +251,7 @@ public class Desk extends Activity {
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
  cards=panel(false);add(body,cards);
- text(pages[3],"YafOS  /  JS + Python",16,ACC);
+ text(pages[3],"YafOS  /  JS · Python · WASM · x86-64",16,ACC);
  EditText command=new EditText(this);
  command.setHint("ls /work");command.setSingleLine(true);command.setTypeface(Typeface.MONOSPACE);
  command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
@@ -280,6 +280,9 @@ public class Desk extends Activity {
  console.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
  LinearLayout shortcuts=row(pages[3]);
  for(String s:new String[]{"help","ls /","env"})button(shortcuts,s,v->{command.setText(s);execute.run();});
+ button(pages[3],"Самопроверка WASM и x86-64",v->{
+    startForegroundService(new Intent(this,Engine.class).putExtra("task","/yaf selftest"));
+ });
  button(pages[3],"Yaf Tools · локальные формы",v->ToolForm.choose(this));
  button(pages[3],"Нагрузка YafOS",v->chat.sheet("Профиль для YafOS run",new String[]{"Экономичный","Сбалансированный","Производительность"},i->{
     prefs.edit().putInt("yafMode",i).apply();toast("Профиль сохранён");

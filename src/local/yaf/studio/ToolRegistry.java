@@ -17,6 +17,7 @@ final class ToolRegistry {
         add("register_tool","path");add("tool_catalog");add("use_tool","path","input");
         add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("version_diff","path","id");add("restore_version","path","id");
         add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
+        add("compute","program","input","destination");add("filter","path","stages","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
@@ -50,7 +51,7 @@ final class ToolRegistry {
             .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
             .put("externalWriteGrant",write).put("photoPermission",photos)
             .put("mode",new String[]{"read","confirm","extended"}[e.prefs.getInt("policy",1)])
-            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, MicroPython and WAMR scalar, no network");
+            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, MicroPython, WAMR batch and YafX64 static ELF subset, no network");
     }
     String context()throws JSONException{
         if(!e.job.work.isEmpty())return "Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.";
@@ -64,7 +65,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("compute|filter|outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -135,7 +136,7 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.quotas(arg);
@@ -161,7 +162,7 @@ final class ToolRegistry {
         if(name.equals("yaf")){
             if(shell==null)shell=new YafShell(this);
             String report=shell.execute(arg);
-            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|wasm|python|versions|help");
+            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|stream|cat|grep|inspect|run|wasm|python|versions|help");
             return report;
         }
         if(name.startsWith("fs_")){
@@ -234,11 +235,38 @@ final class ToolRegistry {
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
+        if(name.equals("compute")||name.equals("filter")){
+            if(shell==null)shell=new YafShell(this);
+            if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Запуск отложен из-за нагрузки. Проверь env.");
+            String dest=a.getString("destination");
+            if(Workspace.safe(w.root,dest).toFile().exists())throw new Cloud.Issue("Нужен новый файл результата.");
+            String value,summary;
+            try{
+                if(name.equals("compute")){
+                    ComputeJob job=ComputeJob.prepare(w,arg,a.getString("input"));
+                    LocalProgram.Result result=Sandbox.executeJob(e,job);
+                    value=ComputeJob.verified(job,result);
+                    summary=(job.kind==4?"WAMR • строк "+job.rows:"YafX64")+" • "+result.millis+" мс";
+                }else{
+                    value=StreamFilter.run(w,arg,a.getString("stages"));
+                    summary="YafOS stream";
+                }
+            }catch(Cloud.Issue ex){throw ex;}
+            catch(java.io.IOException ex){
+                e.guard();
+                String reason=ex instanceof java.nio.file.FileSystemException?"Проверь пути проекта.":ex.getMessage();
+                throw new Cloud.Issue("Вычисление остановлено • "+reason);
+            }
+            e.guard();
+            e.broker.scope();
+            e.store.begin(e.job.id,name+" "+call);
+            return summary+"\n"+ComputeJob.publish(w,dest,value);
+        }
         if(name.equals("photo_filter"))return PhotoFilter.render(e,w,arg,prepared,call);
         if(name.equals("transform")||name.equals("apply_program")){
             LocalProgram.Result output=Sandbox.execute(e,prepared!=null?prepared:LocalProgram.bind(w,arg,a.getString("code")),py);
@@ -324,8 +352,14 @@ final class ToolRegistry {
                     return Sandbox.executeBytes(e,WasmProgram.read(file),4,wasmArgs==null?new int[0]:wasmArgs).report();
                 }
                 if(wasmArgs!=null)throw new Cloud.Issue("Нужен модуль WASM.");
+                if(selected.equals("YafX64")){
+                    if(e.remote)throw new Cloud.Issue("Только локальный проект.");
+                    if(shell==null)shell=new YafShell(this);
+                    if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Проверь env.");
+                    return Sandbox.executeBytes(e,X64Guest.read(file),ComputeJob.ELF).report();
+                }
                 if(!selected.matches("QuickJS|MicroPython"))
-                    throw new Cloud.Issue("Поддерживаются JS, MicroPython и вычислительный модуль WASM run(i32...) → i32 без импортов.");
+                    throw new Cloud.Issue("Поддерживаются JS, MicroPython, ограниченный статический ELF64 x86-64 и WASM run(i32...) → i32 без импортов.");
                 return Sandbox.execute(e,w.read(arg),selected.equals("MicroPython")).report();
             }
             case "py":return Sandbox.execute(e,arg,true).report();

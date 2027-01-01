@@ -5,7 +5,7 @@ import java.util.*;
 import java.nio.file.*;
 
 class Sandbox {
-    static native byte[] wasm(byte[] source,int[] args);
+    static native byte[] wasmRows(byte[] source,int[] args,int rows);
     static byte[] hex(String s){return HexFormat.of().parseHex(s);}
     static void deny(byte[] b)throws Exception{
         try{WasmProgram.check(b);throw new AssertionError("accepted");}catch(IOException expected){}
@@ -53,7 +53,7 @@ class Sandbox {
             }
         }
         WasmProgram.check(source);
-        LocalProgram.Result result=new LocalProgram.Result(wasm(source,values),0);
+        LocalProgram.Result result=new LocalProgram.Result(wasmRows(source,values,1),0);
         if(expected!=null?result.code!=0||!result.text.equals(expected):result.code==0)throw new AssertionError(result.report());
         if(args[0].equals("loop")&&!result.text.contains("budget"))throw new AssertionError(result.report());
         System.out.println("PASS "+args[0]+" "+result.text);

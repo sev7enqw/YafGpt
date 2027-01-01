@@ -80,7 +80,7 @@ public class TaskSpaceChecks {
         for(String bad:new String[]{"../secret","content://a","values.txt\nvalues.txt"}){
             try{TaskSpace.create(base,"Initial",bad);throw new AssertionError();}catch(IOException expected){}
         }
-        for(String op:new String[]{"open","apps","environment","list","import_text","pack","photos","undo","scene","movie","shell"})check(!TaskSpace.allows(op));
+        for(String op:new String[]{"compute","filter","open","apps","environment","list","import_text","pack","photos","undo","scene","movie","shell"})check(!TaskSpace.allows(op));
         check(TaskSpace.validGrant(1,2,false,2)&&!TaskSpace.validGrant(2,2,false,2));
         check(!TaskSpace.validGrant(1,2,true,2)&&!TaskSpace.validGrant(1,2,false,0)&&!TaskSpace.validGrant(1,2,false,1));
         ExportStore.Result<String> zip=TaskSpace.archive(base,"Initial",space,()->{});

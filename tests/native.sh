@@ -23,6 +23,6 @@ echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | 
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{AgentOrchestrator,Delivery,TaskSpace}.java tests/TaskSpaceChecks.java
 timeout 45 java -cp "$jar:$d" local.yaf.studio.TaskSpaceChecks "$d"
 unzip -t out/task-space.zip
-javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{ArchiveInfo,WasmProgram,YafKernel,YafTools}.java tests/KernelChecks.java
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{ArchiveInfo,WasmProgram,X64Guest,YafKernel,YafTools}.java tests/KernelChecks.java
 if [ -z "${TEST_APK:-}" ] && [ ! -f out/Studio.apk ]; then TEST_APK=build/outputs/apk/debug/YafGptStudio-debug.apk; fi
 timeout 45 java -cp "$jar:$d" local.yaf.studio.KernelChecks "$d" "${TEST_APK:-out/Studio.apk}"

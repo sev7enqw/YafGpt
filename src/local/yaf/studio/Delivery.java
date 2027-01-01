@@ -106,7 +106,7 @@ final class Delivery {
                 exported("video",value);
                 if(name.equals("slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
                     exported("soundtrack",value);
-            }else if(name.matches("write|patch|undo|restore_version|apply_program|transform|fs_run")){
+            }else if(name.matches("write|patch|undo|restore_version|apply_program|compute|filter|transform|fs_run")){
                 done.add("text");
                 done.remove("test");
                 if(name.matches("write|patch")&&new JSONObject(call.getString("arguments")).optString("path").matches(".+[.](js|py)"))
