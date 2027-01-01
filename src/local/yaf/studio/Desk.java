@@ -99,6 +99,7 @@ public class Desk extends Activity {
         if(!value.matches("[\\p{L}0-9_-]{1,48}")){toast("Нужны буквы, цифры, _ или дефис");return;}
         if(locked())return;
         resetRules();
+        WorkspaceProvider.enable(this,false);
         prefs.edit().putString("project",value).apply();
         chat.switchTo(prefs.getString(chat.threadPref(),UUID.randomUUID().toString()));
         Photos.results=Collections.emptyList();refreshPhotos();
@@ -250,12 +251,45 @@ public class Desk extends Activity {
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
  cards=panel(false);add(body,cards);
+ text(pages[3],"YafOS  /  QuickJS",16,ACC);
+ EditText command=new EditText(this);
+ command.setHint("ls /work");command.setSingleLine(true);command.setTypeface(Typeface.MONOSPACE);
+ command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+ command.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
+ add(pages[3],command);
+ Runnable execute=()->{
+    String line=command.getText().toString().trim();if(line.isEmpty())return;
+    startForegroundService(new Intent(this,Engine.class).putExtra("task","/yaf "+line));
+    command.setText("");
+ };
+ command.setOnEditorActionListener((view,action,event)->{
+    if(action==android.view.inputmethod.EditorInfo.IME_ACTION_GO){execute.run();return true;}return false;
+ });
+ LinearLayout controls=row(pages[3]);
+ button(controls,"Запуск",v->execute.run());
+ button(controls,"История",v->{
+    String last=prefs.getString("yaf/"+prefs.getString("project","Studio")+"/history","");
+    if(last.isEmpty()){toast("Нет команд");return;}
+    String[] lines=last.split("\\n");
+    chat.sheet("История YafOS",lines,i->{command.setText(lines[i]);command.setSelection(lines[i].length());});
+ });
+ button(controls,"Стоп",v->stop());
  text(pages[3],"ЖУРНАЛ ВЫПОЛНЕНИЯ",12,ACC);
  console=text(pages[3],"",13,LIGHT);console.setTypeface(Typeface.MONOSPACE);console.setTextIsSelectable(true);
  console.setMaxHeight(dp(260));console.setMovementMethod(new android.text.method.ScrollingMovementMethod());
  console.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(e.getAction()!=MotionEvent.ACTION_UP&&e.getAction()!=MotionEvent.ACTION_CANCEL);return false;});
  LinearLayout shortcuts=row(pages[3]);
- for(String s:new String[]{"/help","/list","/status"})button(shortcuts,s,v->submit(s));
+ for(String s:new String[]{"help","ls /","env"})button(shortcuts,s,v->{command.setText(s);execute.run();});
+ button(pages[3],"Yaf Tools · локальные формы",v->ToolForm.choose(this));
+ button(pages[3],"Нагрузка QuickJS",v->chat.sheet("Профиль для YafOS run",new String[]{"Экономичный","Сбалансированный","Производительность"},i->{
+    prefs.edit().putInt("yafMode",i).apply();toast("Профиль сохранён");
+ }));
+ button(pages[1],"Доступ через системные Файлы",v->{
+    if(prefs.contains("workspaceEpoch")){WorkspaceProvider.enable(this,false);toast("Доступ отключён");return;}
+    new AlertDialog.Builder(this).setTitle("Открыть проект в «Файлах»?")
+        .setMessage("Системный выбор файлов покажет текущий проект. Другие приложения смогут читать выбранные тобой документы. Для отключения нажми сюда ещё раз. Уже полученные копии останутся у получателей.")
+        .setNegativeButton("Отмена",null).setPositiveButton("Только чтение",(dlg,i)->{WorkspaceProvider.enable(this,true);toast("Доступ включён");}).show();
+ });
  button(pages[1],"Открыть последний результат",v->openArtifact());
  projectLabel=text(pages[1],"",19,ACC);
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());

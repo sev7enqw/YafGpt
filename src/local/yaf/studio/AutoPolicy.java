@@ -6,6 +6,6 @@ final class AutoPolicy {
         return mode==2&&!remote&&tool.matches("handlers|apply_program|js|run|analyze|transform|write|patch|pack|apps|inspect|app_support|photos|movie|archive_info");
     }
     static boolean share(int mode,boolean remote,boolean consent,String tool){
-        return mode==2&&!remote&&consent&&tool.matches("programs|apply_program|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|run|analyze|transform");
+        return mode==2&&!remote&&consent&&tool.matches("use_tool|register_tool|tool_catalog|index|checkpoint|versions|programs|apply_program|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|run|analyze|transform");
     }
 }

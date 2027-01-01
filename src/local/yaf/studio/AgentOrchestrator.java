@@ -209,6 +209,11 @@ abstract class AgentOrchestrator {
         "transform(paths,destination,code) работает как analyze, но сохраняет вывод print в новый UTF-8 файл проекта. "+
         "Для расчётов и преобразований предпочитай transform. Входы и код вместе до 128 КиБ, вывод до 32767 байт. "+
         "Используй print для результата, например print(Object.keys(input).length). Не запрашивай передачу исходных данных, если достаточно локального расчёта. "+
+        "Для повторного использования и локальных форм создай через write файл tools/имя.yaf.json. Обязательные поля: description, version вида 1.0.0, runtime QuickJS, dependencies и permissions пустые массивы, code читает input и вызывает print, fields от 1 до 8 объектов key из строчных латинских букв и type text или slider (целое 0..100), tests от 1 до 5 объектов с input (объект по полям) и expected (строка без пробелов по краям). "+
+        "Затем register_tool(path) реально проверит тесты. При исправлении повтори регистрацию. tool_catalog() выдаёт каталог, use_tool(path,input) принимает input в виде JSON-строки. Не вводи пароли. "+
+        "YafOS: yaf(command) принимает одну команду, без shell и подстановок. help, pwd, ls, cd, cat, grep, inspect, run, env, tools. inspect определяет формат, run исполняет только совместимый JS. "+
+        "index(query) ищет в локальном проекте по пути и MIME. checkpoint(path), versions(path), restore_version(path,id) для текстов проекта. Перед значительными изменениями сделай снимок, проверь diff и результаты. "+
+        "Если нет подходящего исполнителя, найди документированный формат и попробуй написать локальную утилиту для данных в рамках ограничений. Не обещай запуск отсутствующей среды. "+
         "Встроенная среда телефона: fs_list(path,offset) перечисляет каталог, начни с / и строки 0, каталоги с [dir] передавай без пометки. "+
         "/work — проект, /shared — выданное дерево SAF, /exports — локальные результаты, /photos/YYYY-MM — до 12 карточек, /apps — видимые пакеты. "+
         "fs_stage(path) копирует выбранный файл в проект, для /apps/пакет создаёт только отчёт JSON о публичных свойствах. Никаких приватных файлов приложения или запуска APK в QuickJS. "+
@@ -368,16 +373,18 @@ abstract class AgentOrchestrator {
             for(JSONObject call:calls){
                 guard();
                 String name=call.getString("name");
+                long started=System.nanoTime();
                 JSONObject result=new JSONObject();
                 if(!allowedBatch)result.put("ok",false).put("notDispatched",true).put("error","Use one action per turn or up to six independent local reads. No action was performed.");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
-                    if(name.matches("fs_run|fs_stage|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie")&&!mutations.add(signature(name,args)))
+                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String value=invoke(name,args);
                     record(value.substring(0,Math.min(4000,value.length())));
                     record("Шаг • "+name+" • получен результат");
-                    result.put("ok",name.equals("transform")?!value.startsWith("exit "):!name.matches("js|run|analyze")||value.startsWith("exit 0 "))
+                    if(name.equals("yaf"))result.put("execution",new JSONObject(value));
+                    result.put("ok",name.equals("yaf")?result.getJSONObject("execution").getInt("exitCode")==0:name.equals("transform")?!value.startsWith("exit "):!name.matches("use_tool|js|run|analyze")||value.startsWith("exit 0 "))
                         .put("result",value.substring(0,Math.min(12000,value.length())))
                         .put("truncated",value.length()>12000);
                 }catch(InterruptedException ex){throw ex;}
@@ -388,6 +395,8 @@ abstract class AgentOrchestrator {
                     result.put("ok",false).put("error",error);
                 }
                 guard();
+                if(!result.has("execution"))result.put("durationMs",(System.nanoTime()-started)/1000000);
+                else result.remove("result");
                 String output=result.toString();
                 if(allowedBatch&&!share(name,output)){output="{\"ok\":false,\"error\":\"Result withheld by user; do not retry\"}";}
                 history.put(new JSONObject().put("type","function_call_output").put("call_id",call.getString("call_id")).put("output",output));

@@ -8,7 +8,7 @@ if [ ! -f "$jar" ]; then
     jar="$d/json.jar"
 fi
 echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | sha256sum -c -
-javac -encoding UTF-8 -cp "$jar" -d "$d" src/local/yaf/studio/{AgentOrchestrator,Workspace,TelegramSession,ResponsesStream,Plan,Protocol,PlanProgress}.java tests/LoopChecks.java tests/AutonomyChecks.java tests/TelegramChecks.java tests/StreamChecks.java tests/PlanChecks.java tests/EvidenceChecks.java
+javac -encoding UTF-8 -cp "$jar" -d "$d" src/local/yaf/studio/{AgentOrchestrator,Workspace,Versions,TelegramSession,ResponsesStream,Plan,Protocol,PlanProgress}.java tests/LoopChecks.java tests/AutonomyChecks.java tests/TelegramChecks.java tests/StreamChecks.java tests/PlanChecks.java tests/EvidenceChecks.java
 java -cp "$d:$jar" local.yaf.studio.LoopChecks "$d"
 java -cp "$d:$jar" local.yaf.studio.AutonomyChecks
 java -cp "$d:$jar" local.yaf.studio.TelegramChecks

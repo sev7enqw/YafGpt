@@ -8,11 +8,14 @@ final class ToolRegistry {
     final Workspace w;
     WebTools web;
     PhoneDisk disk;
+    YafShell shell;
     boolean projectObservation;
     final Map<String,String[]> tools=new LinkedHashMap<>();
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
+        add("register_tool","path");add("tool_catalog");add("use_tool","path","input");
+        add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("restore_version","path","id");
         add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
@@ -60,7 +63,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -87,7 +90,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("tool_catalog|index|yaf|versions|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         projectObservation=false;
@@ -113,6 +116,30 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
+        if(e.remote&&name.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|restore_version"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.matches("use_tool|register_tool")){
+            try{
+                YafTools t=new YafTools(w,arg);
+                if(!AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,"apply_program"))
+                    e.broker.approve("QuickJS • "+name,arg+" • "+t.hash+"\\n"+t.source+"\\n"+a.optString("input"),true,true);
+                e.broker.scope();
+                if(shell==null)shell=new YafShell(this);
+                if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Запуск отложен из-за нагрузки. Проверь env.");
+                String id=name+" • "+UUID.randomUUID();
+                e.record("Инструмент • "+id);
+                e.store.begin(e.job.id,id);
+                YafTools.Runner runner=code->{e.broker.scope();return Sandbox.execute(e,code);};
+                if(name.equals("register_tool"))return t.register(runner);
+                return t.execute(new JSONObject(a.getString("input")),runner).report();
+            }catch(Cloud.Issue|InterruptedException ex){throw ex;}
+            catch(Exception ex){e.guard();throw new Cloud.Issue("Проверь манифест, регистрацию и тесты • "+(ex instanceof java.io.IOException?ex.getMessage():"JSON"));}
+        }
+        if(name.equals("yaf")){
+            if(shell==null)shell=new YafShell(this);
+            String report=shell.execute(arg);
+            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|versions|help");
+            return report;
+        }
         if(name.startsWith("fs_")){
             if(disk==null)disk=new PhoneDisk(e,w);
             String report=disk.invoke(name,a);
@@ -172,7 +199,7 @@ final class ToolRegistry {
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -202,6 +229,11 @@ final class ToolRegistry {
         if(name.equals("file_info")||name.matches("archive_info|unpack|movie")&&(arg.startsWith("inbox/")||e.job.scope.isEmpty()))
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
         switch(name){
+            case "tool_catalog":return YafTools.catalog(w);
+            case "index":try(YafIndex index=new YafIndex(e)){return index.refresh(w,e.job.project,arg);}
+            case "checkpoint":return Versions.save(w,arg,w.read(arg));
+            case "versions":return new JSONArray(Versions.list(w,arg)).toString();
+            case "restore_version":return w.write(arg,Versions.read(w,arg,a.getString("id")));
             case "handlers":return AppReport.candidates(e,arg).toString();
             case "programs":return LocalProgram.catalog(w);
             case "import_file":return new Files(e).bring(w,arg);

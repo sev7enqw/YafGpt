@@ -56,10 +56,16 @@ final class Workspace {
         if(value.getBytes(StandardCharsets.UTF_8).length>TEXT || value.indexOf(0)>=0)throw new IOException("size");
         if(root.toFile().getUsableSpace()<2*MAX)throw new IOException("space");
         Path backup=safe(history,name);
-        if(before!=null)atomic(backup,before);
+        if(before!=null){Versions.save(this,name,before);atomic(backup,before);}
         check();
         atomic(file,value);
-        if(!value.equals(read(name)))throw new IOException("verify");
+        try{
+            if(!value.equals(read(name)))throw new IOException("verify");
+        }catch(IOException failure){
+            if(before!=null)atomic(file,before);
+            else java.nio.file.Files.deleteIfExists(file);
+            throw failure;
+        }
         return "Записано • "+name+" • "+value.length()+" символов";
     }
     static void atomic(Path file,String text)throws IOException{

@@ -1,0 +1,10 @@
+{
+  "description": "Scale quantity",
+  "version": "1.0.0",
+  "runtime": "QuickJS",
+  "dependencies": [],
+  "permissions": [],
+  "fields": [{"key":"number","type":"text"},{"key":"factor","type":"slider"}],
+  "tests": [{"input":{"number":"6","factor":7},"expected":"42"}],
+  "code": "print(Number(input.number) * input.factor)"
+}
