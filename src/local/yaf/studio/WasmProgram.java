@@ -6,6 +6,35 @@ import java.util.Arrays;
 /** Portable scalar profile. WAMR validates types and executable instructions. */
 final class WasmProgram {
     static final int LIMIT=131072;
+    static final int MAX_ARGS=16;
+
+    static final class Call {
+        final String path;
+        final int[] args;
+        Call(String text)throws IOException{
+            int sep=text.indexOf(" -- ");
+            if(sep<1||text.substring(sep+4).trim().isEmpty())
+                throw new IOException("wasm N [N ...] -- FILE");
+            path=text.substring(sep+4).trim();
+            args=arguments(text.substring(0,sep));
+        }
+    }
+
+    private static int[] arguments(String text)throws IOException{
+        if(text.trim().isEmpty())throw new IOException("wasm N [N ...] -- FILE");
+        String[] parts=text.split(" +");
+        if(parts.length>MAX_ARGS)throw new IOException("WASM: максимум 16 аргументов");
+        int[] values=new int[parts.length];
+        for(int i=0;i<values.length;i++){
+            try{
+                if(!parts[i].matches("[+-]?[0-9]+"))throw new NumberFormatException();
+                values[i]=Integer.parseInt(parts[i]);
+            }catch(NumberFormatException ex){
+                throw new IOException("WASM: нужен десятичный i32, позиция "+(i+1));
+            }
+        }
+        return values;
+    }
     private static final byte[] HEADER={0,97,115,109,1,0,0,0};
     static byte[] read(File file)throws IOException{
         long n=file.length();

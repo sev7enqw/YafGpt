@@ -299,7 +299,11 @@ public class Probe extends Activity {
                     byte[] module=android.util.Base64.decode("AGFzbQEAAAABBQFgAAF/AwIBAAcHAQNydW4AAAoJAQcAQQZBB2wL",android.util.Base64.DEFAULT);
                     LocalProgram.Result report=Sandbox.executeBytes(this,module,4);
                     if(report.code!=0||!report.text.equals("42"))throw new IOException(report.report());
-                    Log.i("YafTest","PASS isolated WAMR 42");
+                    byte[] mul=android.util.Base64.decode("AGFzbQEAAAABBwFgAn9/AX8DAgEABwcBA3J1bgAACgkBBwAgACABbAs=",android.util.Base64.DEFAULT);
+                    report=Sandbox.executeBytes(this,mul,4,new int[]{-6,7});
+                    if(report.code!=0||!report.text.equals("-42"))throw new IOException(report.report());
+                    if(Sandbox.executeBytes(this,mul,4).code==0)throw new IOException("missing arguments accepted");
+                    Log.i("YafTest","PASS isolated WAMR 42, -42, missing arguments rejected");
                     return;
                 }
                 if("curve".equals(getIntent().getStringExtra("suite"))){curveTest();return;}

@@ -46,6 +46,17 @@ final class YafShell {
             catch(IllegalArgumentException ex){return YafKernel.report(runtime,2,"",ex.getMessage(),start).toString();}
             String[] parts=pipeline.command.split(" +",2);
             String op=parts[0],arg=parts.length==2?parts[1]:"";
+            int[] wasmArgs=null;
+            if(op.equals("wasm")){
+                try{
+                    WasmProgram.Call call=new WasmProgram.Call(arg);
+                    wasmArgs=call.args;
+                    arg=call.path;
+                }catch(IOException ex){
+                    return YafKernel.report("WAMR",2,"",ex.getMessage(),start).toString();
+                }
+                op="run";
+            }
             String path=null,out="";
             if(local&&!op.equals("history")){
                 String old=e.prefs.getString(key+"history","");
@@ -91,11 +102,11 @@ final class YafShell {
                     JSONObject info=YafKernel.inspect(Inbox.file(w,file));
                     if(op.equals("inspect")){out=info.toString();break;}
                     runtime=info.getString("runtime");
-                    if(!runtime.matches("QuickJS|MicroPython|WAMR")||(op.equals("python")&&!runtime.equals("MicroPython")))
+                    if((wasmArgs!=null&&!runtime.equals("WAMR"))||!runtime.matches("QuickJS|MicroPython|WAMR")||(op.equals("python")&&!runtime.equals("MicroPython")))
                         return YafKernel.report("none",126,info.toString(),"Нет совместимого исполнителя. Файл не запускался.",start).toString();
                     if(resources().getBoolean("deferCompute"))
                         return YafKernel.report(runtime,75,"","Недостаточно ресурсов. Проверь env.",start).toString();
-                    String report=tools.invoke("run",new JSONObject().put("path",file));
+                    String report=tools.invoke("run",new JSONObject().put("path",file),wasmArgs);
                     int code=YafKernel.exit(report);
                     String text=report.substring(report.indexOf('\n')+1);
                     return YafKernel.report(runtime,code,code==0?pipeline.apply(text):"",code==0?"":text,start).toString();

@@ -108,6 +108,10 @@ final class ToolRegistry {
         return !name.matches("app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
+        return invoke(name,a,null);
+    }
+    String invoke(String name,JSONObject a,int[] wasmArgs)throws Exception{
+        if(wasmArgs!=null&&(!name.equals("run")||e.remote||!e.job.work.isEmpty()))throw new IllegalArgumentException();
         projectObservation=false;
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
@@ -157,7 +161,7 @@ final class ToolRegistry {
         if(name.equals("yaf")){
             if(shell==null)shell=new YafShell(this);
             String report=shell.execute(arg);
-            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|python|versions|help");
+            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|wasm|python|versions|help");
             return report;
         }
         if(name.startsWith("fs_")){
@@ -197,6 +201,7 @@ final class ToolRegistry {
         if(name.equals("ask"))return e.waitFor(arg,false,"");
         boolean write=mutates(name);
         String detail=keys.length==0?"":arg;
+        if(wasmArgs!=null)detail+=" • i32 "+java.util.Arrays.toString(wasmArgs);
         if(keys.length>1)for(int i=1;i<keys.length;i++)detail+="\n"+a.getString(keys[i]);
         if(name.equals("patch"))detail="Файл • "+arg+"\nНайти единственное совпадение\n"+a.getString("before")+"\nЗаменить на\n"+a.getString("after");
         if(name.equals("analyze"))detail="Передать содержимое в локальный QuickJS • "+arg+"\n"+a.getString("code");
@@ -316,10 +321,11 @@ final class ToolRegistry {
                 String selected=YafKernel.inspect(file).getString("runtime");
                 if(selected.equals("WAMR")){
                     if(e.remote)throw new Cloud.Issue("Только локальный проект.");
-                    return Sandbox.executeBytes(e,WasmProgram.read(file),4).report();
+                    return Sandbox.executeBytes(e,WasmProgram.read(file),4,wasmArgs==null?new int[0]:wasmArgs).report();
                 }
+                if(wasmArgs!=null)throw new Cloud.Issue("Нужен модуль WASM.");
                 if(!selected.matches("QuickJS|MicroPython"))
-                    throw new Cloud.Issue("Поддерживаются JS, MicroPython и вычислительный модуль WASM run() → i32 без импортов.");
+                    throw new Cloud.Issue("Поддерживаются JS, MicroPython и вычислительный модуль WASM run(i32...) → i32 без импортов.");
                 return Sandbox.execute(e,w.read(arg),selected.equals("MicroPython")).report();
             }
             case "py":return Sandbox.execute(e,arg,true).report();

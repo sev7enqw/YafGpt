@@ -1,3 +1,9 @@
+# 0.19.7-dev · 36
+
+На Linux x86_64 с JDK 21 прошли `tests/wasm.sh` (сборка WAMR host и запуск с --built), `tests/check.sh`, `tests/loop.sh`, `tests/schema.py` и `tests/recovery.py`. Проверены вызов без аргументов, умножение −6 на 7, передача минимального i32 в 16-й позиции, отсутствие параметров у вызова двухместной функции, лишний 17-й аргумент, запрет i64 на входе и выходе, trap и лимит цикла. Дополнительно проверены границы парсера, путь с пробелами и фильтр вывода. NDK r27c собрал libyafwasm.so для arm64-v8a и x86_64.
+
+В Probe расширен suite wasm. Ожидается `PASS isolated WAMR 42, -42, missing arguments rejected`. Это отдельная проверка изолированной службы на Android. В этой среде запуск на устройстве не выполнялся.
+
 # 0.19.6-dev · 35
 
 Linux x86_64, JDK 21, CMake 3.22.1, NDK r27c. Запуск bash tests/wasm.sh (или --built после bash native/wasm/build.sh host) с JSON_JAR из tests/loop.sh. JNI вычислил 42, остановил бесконечный цикл, обработал trap и отклонил i64 вместо i32. Проверены ограничения профиля до отправки, включая запрещённые секции, обрезанный файл и размер. Прошли tests/native.sh, tests/python.sh --built и tests/loop.sh. Сборка Gradle Debug, Probe и Release успешна. Проверены подпись Debug и две ABI внутри APK. В lab_suite.sh добавлен suite wasm для отдельной проверки Binder и JNI на устройстве.

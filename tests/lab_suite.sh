@@ -31,7 +31,7 @@ run(){
     echo "Timeout: $suite" >&2
     return 1
 }
-run wasm 'PASS isolated WAMR 42'
+run wasm 'PASS isolated WAMR 42, -42, missing arguments rejected'
 run curve 'PASS curve PNG'
 run python 'PASS isolated MicroPython'
 run slides 'PASS background slideshow'

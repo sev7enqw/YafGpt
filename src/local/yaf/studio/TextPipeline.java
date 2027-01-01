@@ -10,7 +10,7 @@ final class TextPipeline {
         stages=line.trim().split(" +[|](?: +|$)",-1);
         command=stages[0];
         if(stages.length==1)return;
-        if(stages.length>9||!command.split(" ",2)[0].matches("cat|ls|grep|tools|versions|env|inspect|run|python"))
+        if(stages.length>9||!command.split(" ",2)[0].matches("cat|ls|grep|tools|versions|env|inspect|run|wasm|python"))
             throw new IllegalArgumentException("Для конвейера нужен источник и до 8 фильтров.");
         for(int i=1;i<stages.length;i++)
             if(!stages[i].matches("grep .+|sort|uniq|wc -l|(head|tail) ([1-9][0-9]{0,2}|1000)"))

@@ -6,8 +6,8 @@ android {
         applicationId 'local.yaf.studio'
         minSdk 29
         targetSdk 35
-        versionCode 35
-        versionName '0.19.6-dev'
+        versionCode 36
+        versionName '0.19.7-dev'
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'

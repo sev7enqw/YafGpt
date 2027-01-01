@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets;
 public final class Sandbox extends Service {
     private static native byte[] evaluate(byte[] program);
     private static native void cancel();
-    private static native byte[] wasm(byte[] source);
+    private static native byte[] wasm(byte[] source,int[] args);
     private static native byte[] python(byte[] source);
     private boolean running;
     private volatile boolean loaded;
@@ -17,6 +17,7 @@ public final class Sandbox extends Service {
         Handler handler=new Handler(Looper.getMainLooper(), message -> {
             if(message.what==2){if(loaded)cancel();else android.os.Process.killProcess(android.os.Process.myPid());return true;}
             byte[] program=message.getData().getByteArray("program");
+            int[] args=message.getData().getIntArray("args");
             Messenger reply=message.replyTo;
             if(running || program==null || program.length>131072 || reply==null)return true;
             running=true;
@@ -28,7 +29,11 @@ public final class Sandbox extends Service {
                 try{
                     if(module){
                         System.loadLibrary("yafwasm");
-                        try{WasmProgram.check(program);result=wasm(program);}
+                        try{
+                            WasmProgram.check(program);
+                            if(args==null||args.length>WasmProgram.MAX_ARGS)throw new java.io.IOException();
+                            result=wasm(program,args);
+                        }
                         catch(java.io.IOException invalid){result=new byte[]{1};}
                     }else if(py){
                         System.loadLibrary("pythonstudio");
@@ -59,18 +64,22 @@ public final class Sandbox extends Service {
         return executeBytes(ctx,script.getBytes(StandardCharsets.UTF_8),py?3:1);
     }
     static LocalProgram.Result executeBytes(Context ctx,byte[] source,int kind)throws Exception{
+        return executeBytes(ctx,source,kind,new int[0]);
+    }
+    static LocalProgram.Result executeBytes(Context ctx,byte[] source,int kind,int[] args)throws Exception{
+        if(args.length>WasmProgram.MAX_ARGS||(kind!=4&&args.length!=0))throw new IllegalArgumentException();
         if(kind==4)WasmProgram.check(source);
         if(source.length>131072)throw new IllegalArgumentException("128 KiB");
         long start=SystemClock.elapsedRealtime();
         for(int attempt=0;attempt<2;attempt++){
             if(Thread.interrupted())throw new InterruptedException();
-            LocalProgram.Result result=attempt(ctx,source,kind,start);
+            LocalProgram.Result result=attempt(ctx,source,kind,start,args);
             if(result!=null)return result;
             if(attempt==0)Thread.sleep(350);
         }
         throw new Cloud.Issue("Android не запустил изолированную службу за две попытки. Скрипт не передан.");
     }
-    private static LocalProgram.Result attempt(Context ctx,byte[] source,int kind,long start)throws Exception{
+    private static LocalProgram.Result attempt(Context ctx,byte[] source,int kind,long start,int[] args)throws Exception{
         DispatchGate gate=new DispatchGate();
         BlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(1);
         Messenger reply=new Messenger(new Handler(Looper.getMainLooper(),m->{
@@ -88,6 +97,7 @@ public final class Sandbox extends Service {
                 Message task=Message.obtain(null,kind);
                 task.replyTo=reply;
                 task.getData().putByteArray("program",source);
+                if(kind==4)task.getData().putIntArray("args",args);
                 try{service.send(task);}catch(RemoteException ex){queue.offer(new byte[0]);}
                 finally{bound.countDown();}
             }

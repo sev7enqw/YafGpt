@@ -5,7 +5,7 @@
 #include "wasm_export.h"
 
 /* One interpreter per isolated service. No WASI, filesystem, native imports or JIT. */
-JNIEXPORT jbyteArray JNICALL Java_local_yaf_studio_Sandbox_wasm(JNIEnv *env,jclass cls,jbyteArray input){
+JNIEXPORT jbyteArray JNICALL Java_local_yaf_studio_Sandbox_wasm(JNIEnv *env,jclass cls,jbyteArray input,jintArray args){
     static union { uint64_t align; unsigned char data[8*1024*1024]; } pool;
     RuntimeInitArgs init={0};
     init.mem_alloc_type=Alloc_With_Pool;
@@ -20,10 +20,24 @@ JNIEXPORT jbyteArray JNICALL Java_local_yaf_studio_Sandbox_wasm(JNIEnv *env,jcla
     wasm_module_t module=NULL;
     wasm_module_inst_t inst=NULL;
     wasm_exec_env_t exec=NULL;
-    uint32_t values[1]={0};
+    enum { MAX_ARGS=16 };
+    uint32_t values[MAX_ARGS]={0};
+    wasm_valkind_t params[MAX_ARGS];
+    jsize argc=args?(*env)->GetArrayLength(env,args):-1;
     wasm_valkind_t type=WASM_I64;
-    const char *failure="WASM initialization failed";
-    int initialized=wasm_runtime_full_init(&init);
+    const char *failure;
+    int initialized=0;
+    failure="Expected 0..16 i32 arguments";
+    if(argc<0||argc>MAX_ARGS)goto finish;
+    if(argc){
+        (*env)->GetIntArrayRegion(env,args,0,argc,(jint*)values);
+        if((*env)->ExceptionCheck(env)){
+            (*env)->ReleaseByteArrayElements(env,input,buf,JNI_ABORT);
+            return NULL;
+        }
+    }
+    failure="WASM initialization failed";
+    initialized=wasm_runtime_full_init(&init);
     if(!initialized)goto finish;
     failure="Invalid WebAssembly module";
     if(memcmp(buf,"\0asm\1\0\0\0",8)!=0)goto finish;
@@ -34,16 +48,23 @@ JNIEXPORT jbyteArray JNICALL Java_local_yaf_studio_Sandbox_wasm(JNIEnv *env,jcla
     failure="Cannot instantiate within memory limit";
     inst=wasm_runtime_instantiate(module,65536,0,error,sizeof(error));
     if(!inst)goto finish;
-    failure="Expected export run() -> i32";
+    failure="Expected export run(i32...) -> i32";
     wasm_function_inst_t run=wasm_runtime_lookup_function(inst,"run");
-    if(!run||wasm_func_get_param_count(run,inst)||wasm_func_get_result_count(run,inst)!=1)goto finish;
+    if(!run||wasm_func_get_result_count(run,inst)!=1)goto finish;
     wasm_func_get_result_types(run,inst,&type);
     if(type!=WASM_I32)goto finish;
+    failure="Wrong number of WASM arguments";
+    if(wasm_func_get_param_count(run,inst)!=(uint32_t)argc)goto finish;
+    if(argc){
+        failure="Only i32 WASM arguments are supported";
+        wasm_func_get_param_types(run,inst,params);
+        for(jsize i=0;i<argc;i++)if(params[i]!=WASM_I32)goto finish;
+    }
     failure="WASM execution failed";
     exec=wasm_runtime_create_exec_env(inst,65536);
     if(!exec)goto finish;
     wasm_runtime_set_instruction_count_limit(exec,1000000);
-    if(!wasm_runtime_call_wasm(exec,run,0,values)){
+    if(!wasm_runtime_call_wasm(exec,run,(uint32_t)argc,values)){
         failure="WASM trap or instruction budget exhausted";
         goto finish;
     }
