@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 public final class Sandbox extends Service {
     private static native byte[] evaluate(byte[] program);
     private static native void cancel();
+    private static native byte[] wasm(byte[] source);
     private static native byte[] python(byte[] source);
     private boolean running;
     private volatile boolean loaded;
@@ -19,13 +20,17 @@ public final class Sandbox extends Service {
             Messenger reply=message.replyTo;
             if(running || program==null || program.length>131072 || reply==null)return true;
             running=true;
-            boolean py=message.what==3;
-            if(py)new Handler(Looper.getMainLooper()).postDelayed(
+            boolean py=message.what==3,module=message.what==4;
+            if(py||module)new Handler(Looper.getMainLooper()).postDelayed(
                 ()->android.os.Process.killProcess(android.os.Process.myPid()),5000);
             new Thread(()->{
                 byte[] result;
                 try{
-                    if(py){
+                    if(module){
+                        System.loadLibrary("yafwasm");
+                        try{WasmProgram.check(program);result=wasm(program);}
+                        catch(java.io.IOException invalid){result=new byte[]{1};}
+                    }else if(py){
                         System.loadLibrary("pythonstudio");
                         result=python(program);
                     }else{
@@ -38,7 +43,7 @@ public final class Sandbox extends Service {
                 response.getData().putByteArray("result",result);
                 try{reply.send(response);}catch(RemoteException ignored){}
                 finally{android.os.Process.killProcess(android.os.Process.myPid());}
-            },py?"python":"js").start();
+            },module?"wasm":py?"python":"js").start();
             return true;
         });
         return new Messenger(handler).getBinder();
@@ -51,18 +56,21 @@ public final class Sandbox extends Service {
         return execute(ctx,script,false);
     }
     static LocalProgram.Result execute(Context ctx,String script,boolean py)throws Exception{
-        byte[] source=script.getBytes(StandardCharsets.UTF_8);
+        return executeBytes(ctx,script.getBytes(StandardCharsets.UTF_8),py?3:1);
+    }
+    static LocalProgram.Result executeBytes(Context ctx,byte[] source,int kind)throws Exception{
+        if(kind==4)WasmProgram.check(source);
         if(source.length>131072)throw new IllegalArgumentException("128 KiB");
         long start=SystemClock.elapsedRealtime();
         for(int attempt=0;attempt<2;attempt++){
             if(Thread.interrupted())throw new InterruptedException();
-            LocalProgram.Result result=attempt(ctx,source,py,start);
+            LocalProgram.Result result=attempt(ctx,source,kind,start);
             if(result!=null)return result;
             if(attempt==0)Thread.sleep(350);
         }
         throw new Cloud.Issue("Android не запустил изолированную службу за две попытки. Скрипт не передан.");
     }
-    private static LocalProgram.Result attempt(Context ctx,byte[] source,boolean py,long start)throws Exception{
+    private static LocalProgram.Result attempt(Context ctx,byte[] source,int kind,long start)throws Exception{
         DispatchGate gate=new DispatchGate();
         BlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(1);
         Messenger reply=new Messenger(new Handler(Looper.getMainLooper(),m->{
@@ -77,7 +85,7 @@ public final class Sandbox extends Service {
             public void onServiceConnected(ComponentName n,IBinder b){
                 if(!gate.claim())return;
                 service=new Messenger(b);
-                Message task=Message.obtain(null,py?3:1);
+                Message task=Message.obtain(null,kind);
                 task.replyTo=reply;
                 task.getData().putByteArray("program",source);
                 try{service.send(task);}catch(RemoteException ex){queue.offer(new byte[0]);}
@@ -89,7 +97,7 @@ public final class Sandbox extends Service {
         }
         Link link=new Link();
         if(!ctx.bindIsolatedService(new Intent(ctx,Sandbox.class),Context.BIND_AUTO_CREATE,
-                (py?"py":"js")+java.util.UUID.randomUUID().toString().replace("-",""),ctx.getMainExecutor(),link))
+                (kind==4?"wasm":kind==3?"py":"js")+java.util.UUID.randomUUID().toString().replace("-",""),ctx.getMainExecutor(),link))
             {gate.retireBeforeSend();return null;}
         try{
             if(!link.bound.await(25,TimeUnit.SECONDS)||link.service==null){

@@ -295,6 +295,13 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("wasm".equals(getIntent().getStringExtra("suite"))){
+                    byte[] module=android.util.Base64.decode("AGFzbQEAAAABBQFgAAF/AwIBAAcHAQNydW4AAAoJAQcAQQZBB2wL",android.util.Base64.DEFAULT);
+                    LocalProgram.Result report=Sandbox.executeBytes(this,module,4);
+                    if(report.code!=0||!report.text.equals("42"))throw new IOException(report.report());
+                    Log.i("YafTest","PASS isolated WAMR 42");
+                    return;
+                }
                 if("curve".equals(getIntent().getStringExtra("suite"))){curveTest();return;}
                 if("slides".equals(getIntent().getStringExtra("suite"))){slideshowTest();return;}
                 if("python".equals(getIntent().getStringExtra("suite"))){

@@ -6,8 +6,8 @@ android {
         applicationId 'local.yaf.studio'
         minSdk 29
         targetSdk 35
-        versionCode 34
-        versionName '0.19.5-dev'
+        versionCode 35
+        versionName '0.19.6-dev'
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'
@@ -51,3 +51,10 @@ tasks.register('embeddedPython', Exec) {
     commandLine 'bash','native/python/build.sh'
 }
 preBuild.dependsOn embeddedPython
+
+tasks.register('embeddedWasm', Exec) {
+    inputs.dir('native/wasm')
+    outputs.files('out/libs/arm64-v8a/libyafwasm.so','out/libs/x86_64/libyafwasm.so')
+    commandLine 'bash','native/wasm/build.sh'
+}
+preBuild.dependsOn embeddedWasm

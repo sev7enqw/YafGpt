@@ -13,3 +13,10 @@ MicroPython v1.30.0, MIT. https://github.com/micropython/micropython/tree/v1.30.
 Archive https://codeload.github.com/micropython/micropython/tar.gz/refs/tags/v1.30.0
 SHA-256 486ffc62d446bea359a531936497f16d0c860798e645f287a412834702d4148c
 See native/python/build.sh, mpconfigport.h, bridge.c and LICENSE. The embedded build packages libpythonstudio.so for arm64-v8a and x86_64. License in assets/licenses/MicroPython.txt.
+
+## 0.19.6-dev
+
+WAMR 2.4.4 (Bytecode Alliance). Apache-2.0 WITH LLVM-exception. See src/main/assets/licenses/WAMR.txt.
+Source https://codeload.github.com/bytecodealliance/wasm-micro-runtime/tar.gz/refs/tags/WAMR-2.4.4
+SHA-256 03ad51037f06235577b765ee042a462326d8919300107af4546719c35525b298
+Build: native/wasm/build.sh, CMakeLists.txt, bridge.c. Interpreter only. No WASI, JIT or AOT. Output libyafwasm.so for arm64-v8a and x86_64.

@@ -1,0 +1,63 @@
+#include <jni.h>
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include "wasm_export.h"
+
+/* One interpreter per isolated service. No WASI, filesystem, native imports or JIT. */
+JNIEXPORT jbyteArray JNICALL Java_local_yaf_studio_Sandbox_wasm(JNIEnv *env,jclass cls,jbyteArray input){
+    static union { uint64_t align; unsigned char data[8*1024*1024]; } pool;
+    RuntimeInitArgs init={0};
+    init.mem_alloc_type=Alloc_With_Pool;
+    init.mem_alloc_option.pool.heap_buf=pool.data;
+    init.mem_alloc_option.pool.heap_size=sizeof(pool.data);
+    jsize n=(*env)->GetArrayLength(env,input);
+    if(n<8||n>131072)return NULL;
+    jbyte *buf=(*env)->GetByteArrayElements(env,input,NULL);
+    if(!buf)return NULL;
+    char result[96]={1};
+    char error[128]={0};
+    wasm_module_t module=NULL;
+    wasm_module_inst_t inst=NULL;
+    wasm_exec_env_t exec=NULL;
+    uint32_t values[1]={0};
+    wasm_valkind_t type=WASM_I64;
+    const char *failure="WASM initialization failed";
+    int initialized=wasm_runtime_full_init(&init);
+    if(!initialized)goto finish;
+    failure="Invalid WebAssembly module";
+    if(memcmp(buf,"\0asm\1\0\0\0",8)!=0)goto finish;
+    module=wasm_runtime_load((uint8_t*)buf,(uint32_t)n,error,sizeof(error));
+    if(!module)goto finish;
+    failure="Host imports are disabled";
+    if(wasm_runtime_get_import_count(module)!=0)goto finish;
+    failure="Cannot instantiate within memory limit";
+    inst=wasm_runtime_instantiate(module,65536,0,error,sizeof(error));
+    if(!inst)goto finish;
+    failure="Expected export run() -> i32";
+    wasm_function_inst_t run=wasm_runtime_lookup_function(inst,"run");
+    if(!run||wasm_func_get_param_count(run,inst)||wasm_func_get_result_count(run,inst)!=1)goto finish;
+    wasm_func_get_result_types(run,inst,&type);
+    if(type!=WASM_I32)goto finish;
+    failure="WASM execution failed";
+    exec=wasm_runtime_create_exec_env(inst,65536);
+    if(!exec)goto finish;
+    wasm_runtime_set_instruction_count_limit(exec,1000000);
+    if(!wasm_runtime_call_wasm(exec,run,0,values)){
+        failure="WASM trap or instruction budget exhausted";
+        goto finish;
+    }
+    result[0]=0;
+    snprintf(result+1,sizeof(result)-1,"%d",(int32_t)values[0]);
+finish:
+    if(result[0])snprintf(result+1,sizeof(result)-1,"%s",failure);
+    if(exec)wasm_runtime_destroy_exec_env(exec);
+    if(inst)wasm_runtime_deinstantiate(inst);
+    if(module)wasm_runtime_unload(module);
+    if(initialized)wasm_runtime_destroy();
+    (*env)->ReleaseByteArrayElements(env,input,buf,JNI_ABORT);
+    jsize size=1+(jsize)strlen(result+1);
+    jbyteArray reply=(*env)->NewByteArray(env,size);
+    if(reply)(*env)->SetByteArrayRegion(env,reply,0,size,(jbyte*)result);
+    return reply;
+}

@@ -1,3 +1,7 @@
+# 0.19.6-dev · 35
+
+Linux x86_64, JDK 21, CMake 3.22.1, NDK r27c. Запуск bash tests/wasm.sh (или --built после bash native/wasm/build.sh host) с JSON_JAR из tests/loop.sh. JNI вычислил 42, остановил бесконечный цикл, обработал trap и отклонил i64 вместо i32. Проверены ограничения профиля до отправки, включая запрещённые секции, обрезанный файл и размер. Прошли tests/native.sh, tests/python.sh --built и tests/loop.sh. Сборка Gradle Debug, Probe и Release успешна. Проверены подпись Debug и две ABI внутри APK. В lab_suite.sh добавлен suite wasm для отдельной проверки Binder и JNI на устройстве.
+
 # 0.19.5-dev · 34
 
 tests/check.sh проверяет две последовательности (сначала таймаут либо сначала отправка) и 2000 гонок между callback и таймаутом. Пройдено на JVM. Не подтверждает работу Binder на Android.

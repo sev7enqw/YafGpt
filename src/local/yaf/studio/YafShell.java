@@ -32,7 +32,7 @@ final class YafShell {
             .put("storageMiB",w.root.toFile().getUsableSpace()>>20).put("thermalStatus",temp)
             .put("batteryPercent",battery>=0&&battery<=100?battery:JSONObject.NULL).put("charging",bm.isCharging())
             .put("powerSave",power.isPowerSaveMode()).put("profile",new String[]{"eco","balanced","performance"}[mode])
-            .put("deferCompute",wait).put("runtimes","Android native, isolated QuickJS, MicroPython").put("guest",false);
+            .put("deferCompute",wait).put("runtimes","Android native, isolated QuickJS, MicroPython, WAMR scalar").put("guest",false);
     }
     String execute(String command)throws Exception{
         if(e.remote||!e.job.work.isEmpty())throw new Cloud.Issue("Только локальный проект.");
@@ -91,7 +91,7 @@ final class YafShell {
                     JSONObject info=YafKernel.inspect(Inbox.file(w,file));
                     if(op.equals("inspect")){out=info.toString();break;}
                     runtime=info.getString("runtime");
-                    if(!runtime.matches("QuickJS|MicroPython")||(op.equals("python")&&!runtime.equals("MicroPython")))
+                    if(!runtime.matches("QuickJS|MicroPython|WAMR")||(op.equals("python")&&!runtime.equals("MicroPython")))
                         return YafKernel.report("none",126,info.toString(),"Нет совместимого исполнителя. Файл не запускался.",start).toString();
                     if(resources().getBoolean("deferCompute"))
                         return YafKernel.report(runtime,75,"","Недостаточно ресурсов. Проверь env.",start).toString();

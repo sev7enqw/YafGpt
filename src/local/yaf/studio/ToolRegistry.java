@@ -50,7 +50,7 @@ final class ToolRegistry {
             .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
             .put("externalWriteGrant",write).put("photoPermission",photos)
             .put("mode",new String[]{"read","confirm","extended"}[e.prefs.getInt("policy",1)])
-            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS and MicroPython, no network");
+            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, MicroPython and WAMR scalar, no network");
     }
     String context()throws JSONException{
         if(!e.job.work.isEmpty())return "Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.";
@@ -311,7 +311,17 @@ final class ToolRegistry {
             case "write":return w.write(arg,a.getString("text"));
             case "diff":return w.diff(arg);
             case "undo":return w.undo(arg);
-            case "run":return Sandbox.execute(e,w.read(arg),arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py")).report();
+            case "run":{
+                java.io.File file=Inbox.file(w,arg);
+                String selected=YafKernel.inspect(file).getString("runtime");
+                if(selected.equals("WAMR")){
+                    if(e.remote)throw new Cloud.Issue("Только локальный проект.");
+                    return Sandbox.executeBytes(e,WasmProgram.read(file),4).report();
+                }
+                if(!selected.matches("QuickJS|MicroPython"))
+                    throw new Cloud.Issue("Поддерживаются JS, MicroPython и вычислительный модуль WASM run() → i32 без импортов.");
+                return Sandbox.execute(e,w.read(arg),selected.equals("MicroPython")).report();
+            }
             case "py":return Sandbox.execute(e,arg,true).report();
             case "js":return Sandbox.run(e,arg);
             case "scene":return Photos.scene(e,arg,a.getString("query"));
