@@ -117,7 +117,11 @@ final class ApkResources {
         public void write(int b)throws IOException{out.write(b);count++;}
         public void write(byte[] b,int off,int len)throws IOException{out.write(b,off,len);count+=len;}
     }
-    private static void rebuild(ZipFile zip,Map<String,byte[]> changes,File tmp)throws Exception{
+    static void rebuild(ZipFile zip,Map<String,byte[]> changes,File tmp)throws Exception{
+        for(String name:changes.keySet()){
+            ZipEntry e=zip.getEntry(name);
+            require(e!=null&&!e.isDirectory()&&(editable(name)||name.equals("resources.arsc")),"Недопустимый ресурс");
+        }
         Map<String,byte[]> expected=new HashMap<>();
         Position stream=new Position(new BufferedOutputStream(new FileOutputStream(tmp)));
         try(ZipOutputStream out=new ZipOutputStream(stream)){

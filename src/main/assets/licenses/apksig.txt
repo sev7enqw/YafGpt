@@ -1,0 +1,3 @@
+Android Open Source Project — apksig 8.8.2
+https://android.googlesource.com/platform/tools/apksig/
+Licensed under the Apache License, Version 2.0. See Apache-2.0.txt.

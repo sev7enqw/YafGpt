@@ -295,6 +295,7 @@ public class Desk extends Activity {
         .setMessage("Системный выбор файлов покажет текущий проект. Другие приложения смогут читать выбранные тобой документы. Для отключения нажми сюда ещё раз. Уже полученные копии останутся у получателей.")
         .setNegativeButton("Отмена",null).setPositiveButton("Только чтение",(dlg,i)->{WorkspaceProvider.enable(this,true);toast("Доступ включён");}).show();
  });
+ button(pages[1],"Сборки приложений",v->BuildShelf.show(this));
  button(pages[1],"Открыть последний результат",v->openArtifact());
  projectLabel=text(pages[1],"",19,ACC);
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());

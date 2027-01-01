@@ -320,6 +320,51 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("theme".equals(getIntent().getStringExtra("suite"))){
+                    SharedPreferences prefs=getSharedPreferences("studio",0);
+                    if(prefs.contains("oauth")||Engine.live!=null||!getPackageName().endsWith(".lab"))
+                        throw new IOException("Fresh offline lab required");
+                    String project="Palette"+System.currentTimeMillis();
+                    prefs.edit().putString("project",project).remove("tree").putInt("policy",2).commit();
+                    android.content.pm.ApplicationInfo fixture=getPackageManager().getApplicationInfo("local.yaf.fixture.colors",0);
+                    File src=new File(fixture.publicSourceDir);
+                    String hash=ApkPatch.sha(src);
+                    try(java.util.zip.ZipFile base=new java.util.zip.ZipFile(src)){
+                        ApkPalette table=ApkPalette.read(base);
+                        String view=LayoutMap.inspect(getPackageManager().getResourcesForApplication(fixture),table,"example",0);
+                        JSONObject node=new JSONObject(view).getJSONArray("nodes").getJSONObject(0);
+                        if(!"color/surface_test".equals(node.getString("background")))throw new IOException("layout");
+                        Log.i("YafTest","PASS static XML background mapping");
+                    }
+                    JSONArray edits=new JSONArray().put(new JSONObject().put("name","surface_test").put("mode","default")
+                        .put("from","#FF112233").put("to","#15775C"));
+                    String task="/apk_theme Yaf Palette Fixture\n"+hash+"\n"+edits;
+                    Log.i("YafTest","Starting name resolution + theme build");
+                    startForegroundService(new Intent(this,Engine.class).putExtra("task",task));
+                    String receipt=null;
+                    for(int i=0;i<360;i++){
+                        Thread.sleep(500);
+                        for(String key:prefs.getAll().keySet())if(key.startsWith("apkBuild/"+project+"/"))receipt=prefs.getString(key,null);
+                        if(receipt!=null)break;
+                        if(i>80&&!Engine.busy)break;
+                        if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+                    }
+                    if(receipt==null)throw new IOException("no receipt "+Engine.history());
+                    JSONObject result=new JSONObject(receipt);
+                    Workspace w=new Workspace(getFilesDir(),project);
+                    JSONArray parts=result.getJSONArray("parts");
+                    if(parts.length()!=2||!result.getBoolean("signed")||!ApkPatch.sha(src).equals(hash))throw new IOException("package set");
+                    try(java.util.zip.ZipFile zip=new java.util.zip.ZipFile(Workspace.safe(w.root,result.getString("output")).toFile())){
+                        boolean found=false;
+                        for(ApkPalette.Color color:ApkPalette.read(zip).colors)if(color.name.equals("surface_test")&&color.mode.equals("default"))
+                            found=color.original==0xff15775c;
+                        if(!found)throw new IOException("color");
+                    }
+                    for(int i=0;i<parts.length();i++)java.nio.file.Files.copy(Workspace.safe(w.root,parts.getString(i)),
+                        new File(getCacheDir(),"part"+i+".apk").toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    Log.i("YafTest","PASS theme via Engine, two signed APKs, unchanged original");
+                    return;
+                }
                 if("apk".equals(getIntent().getStringExtra("suite"))){
                     File temp=java.nio.file.Files.createTempDirectory(getCacheDir().toPath(),"apk-test").toFile();
                     try{

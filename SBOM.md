@@ -20,3 +20,7 @@ WAMR 2.4.4 (Bytecode Alliance). Apache-2.0 WITH LLVM-exception. See src/main/ass
 Source https://codeload.github.com/bytecodealliance/wasm-micro-runtime/tar.gz/refs/tags/WAMR-2.4.4
 SHA-256 03ad51037f06235577b765ee042a462326d8919300107af4546719c35525b298
 Build: native/wasm/build.sh, CMakeLists.txt, bridge.c. Interpreter only. No WASI, JIT or AOT. Output libyafwasm.so for arm64-v8a and x86_64.
+
+## 0.25.0-dev
+
+com.android.tools.build:apksig:8.8.2 from Google Maven. Apache-2.0. See src/main/assets/licenses/apksig.txt. Used in ApkSeal for APK v2 signing and verification. The local signing key is created by Android Keystore for one build and deleted in a finally block. No private key is written to the project.

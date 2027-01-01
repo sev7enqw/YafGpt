@@ -96,17 +96,15 @@ final class ApkStyle {
         }
         if(selected==null)throw new Cloud.Issue("Ресурс не найден. Проверь список через apk_list.");
         if(selected.length()>ApkResources.MAX)throw new Cloud.Issue("Часть пакета больше 128 МиБ.");
-        String key=UUID.randomUUID().toString();
-        String dest="copies/"+key+"/style.apk";
+        String hash=ApkPatch.sha(selected);
         try(ZipFile zip=new ZipFile(selected)){
             ApkResources.validate(zip);
             byte[] updated=tint(ApkResources.resource(zip,resource),color);
             if(updated==null)throw new Cloud.Issue("Нет изменений цвета.");
             e.broker.scope();
-            String report=ApkResources.publish(w,zip,dest,Collections.singletonMap(resource,updated),null,ApkPatch.sha(selected));
-            return new JSONObject().put("package",info.packageName).put("entry",resource).put("color",rgb)
-                .put("part",part).put("split",files.size()>1).put("output",dest)
-                .put("installed",false).put("signed",false).put("report",report).toString();
+            JSONArray edits=new JSONArray().put(new JSONObject().put("name",resource).put("to",rgb));
+            return DeviceBuild.make(e,w,info,part,hash,Collections.singletonMap(resource,updated),edits)
+                .put("entry",resource).put("color",rgb).put("part",part).toString();
         }
     }
 }

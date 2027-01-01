@@ -6,13 +6,13 @@ import org.json.*;
 public class AutoChecks {
     static void check(boolean test){if(!test)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
-        for(String name:"apk_style apk_import apk_extract apk_patch apk_customize apk_tree apk_diff apk_list apk_plan apk_manifest compute filter js run transform patch write pack photos inspect app_routes slideshow photo_filter".split(" ")){
+        for(String name:"apk_layout apk_rebuild apk_palette apk_theme apk_style apk_import apk_extract apk_patch apk_customize apk_tree apk_diff apk_list apk_plan apk_manifest compute filter js run transform patch write pack photos inspect app_routes slideshow photo_filter".split(" ")){
             check(AutoPolicy.local(2,false,name));
             check(!AutoPolicy.local(2,true,name));
             check(!AutoPolicy.local(1,false,name));
             check(!AutoPolicy.local(0,false,name));
         }
-        for(String name:"undo scene share_text share_result search_app view_result unknown".split(" "))
+        for(String name:"apk_export_build undo scene share_text share_result search_app view_result unknown".split(" "))
             check(!AutoPolicy.local(2,false,name));
         for(String name:"photos apps inspect archive_info movie list find ask app_support app_routes unknown".split(" "))
             check(!AutoPolicy.share(2,false,true,name));
@@ -20,7 +20,7 @@ public class AutoChecks {
         check(!AutoPolicy.share(2,true,true,"read"));
         check(!AutoPolicy.share(2,false,false,"read"));
         check(!AutoPolicy.share(1,false,true,"read"));
-        for(String tool:"apps inspect app_support app_routes handlers public_search".split(" ")){
+        for(String tool:"apk_layout apk_rebuild apk_palette apk_theme apk_style apps inspect app_support app_routes handlers public_search".split(" ")){
             check(AutoPolicy.appInfo(2,false,true,true,tool));
             check(!AutoPolicy.appInfo(2,true,true,true,tool));
             check(!AutoPolicy.appInfo(2,false,false,true,tool));

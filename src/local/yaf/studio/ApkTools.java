@@ -51,10 +51,38 @@ final class ApkTools {
     static String invoke(Engine e,Workspace w,String op,String arg,JSONObject args)throws Exception{
         try{
             if(op.equals("apk_manifest"))return manifest(e,w,arg);
-            if(!op.equals("apk_import")&&!op.equals("apk_style"))return ApkResources.run(w,op,arg,args,ApkTools::image);
+            if(op.equals("apk_export_build"))return BuildShelf.export(e,w,arg);
+            if(!op.matches("apk_import|apk_style|apk_palette|apk_theme|apk_layout|apk_rebuild"))return ApkResources.run(w,op,arg,args,ApkTools::image);
             if(!Launcher.installed(e).containsKey(arg))throw new Cloud.Issue("Приложение больше не доступно.");
             ApplicationInfo info=e.getPackageManager().getApplicationInfo(arg,0);
             if(op.equals("apk_style"))return ApkStyle.run(e,w,info,args);
+            if(op.matches("apk_palette|apk_layout|apk_theme|apk_rebuild")){
+                File file=info.publicSourceDir==null?null:new File(info.publicSourceDir);
+                if(file==null||!file.isFile()||file.length()>ApkResources.MAX)throw new Cloud.Issue("Базовый APK недоступен или больше 128 МиБ.");
+                String hash=ApkPatch.sha(file);
+                ApkPalette palette;
+                try(ZipFile zip=new ZipFile(file)){
+                    ApkResources.validate(zip);
+                    palette=ApkPalette.read(zip);
+                }
+                if(op.equals("apk_layout"))return LayoutMap.inspect(e.getPackageManager().getResourcesForApplication(info),
+                    palette,args.getString("layout"),Integer.parseInt(args.getString("offset")));
+                if(op.equals("apk_palette"))return palette.page(args.getString("query"),Integer.parseInt(args.getString("offset")))
+                    .put("package",info.packageName).put("apkSha256",hash).toString();
+                if(!hash.equals(args.getString("apkSha256")))throw new Cloud.Issue("Версия изменилась. Перечитай палитру.");
+                JSONArray colors=new JSONArray(args.getString("changes"));
+                JSONArray edits=op.equals("apk_rebuild")&&colors.length()==0?new JSONArray():palette.apply(colors);
+                java.util.Map<String,byte[]> updates=new java.util.LinkedHashMap<>();
+                if(edits.length()>0)updates.put(ApkPalette.TABLE,palette.data);
+                if(op.equals("apk_rebuild")){
+                    try(ZipFile zip=new ZipFile(file)){
+                        ApkPatch patch=ApkPatch.prepare(w,zip,new JSONArray(args.getString("resources")),false,ApkTools::image);
+                        updates.putAll(patch.changes);
+                        for(String key:patch.changes.keySet())edits.put(new JSONObject().put("name",key).put("bytes",patch.changes.get(key).length));
+                    }
+                }
+                return DeviceBuild.make(e,w,info,0,hash,updates,edits).toString();
+            }
             String[] splits=info.splitPublicSourceDirs;
             int count=splits==null?0:splits.length;
             int part=Integer.parseInt(args.getString("part"));

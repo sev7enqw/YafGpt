@@ -6,8 +6,8 @@ android {
         applicationId 'local.yaf.studio'
         minSdk 29
         targetSdk 35
-        versionCode 42
-        versionName '0.24.1-dev'
+        versionCode 43
+        versionName '0.25.0-dev'
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'
@@ -16,6 +16,7 @@ android {
     }
 }
 dependencies {
+    implementation 'com.android.tools.build:apksig:8.8.2'
     implementation 'org.jsoup:jsoup:1.18.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'androidx.media3:media3-transformer:1.5.1'

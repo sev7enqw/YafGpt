@@ -1,3 +1,38 @@
+# 0.25.0-dev · 43
+
+Сборки Android 10+ (SDK 35, JDK 21, NDK r27c, Gradle 8.10.2)
+
+```bash
+./gradlew -PagentLab -PcustomizerInstall assembleDebug assembleProbe assembleRelease
+bash tests/check.sh
+bash tests/loop.sh
+bash tests/apk.sh build/outputs/apk/debug/YafGptStudio-debug.apk
+bash tests/palette.sh build/outputs/apk/debug/YafGptStudio-debug.apk
+```
+
+Для palette.sh задайте JSON_JAR с org.json 20250107 и ANDROID_HOME с платформой и build-tools 35.0.0. Скрипт берёт apksig 8.8.2 из кеша Gradle либо из APKSIG_JAR. Тест собирает свой пример, запускает парсер и подписывает тем же классом ApkSeal на JVM. Временный PKCS12 заменяет Android Keystore только в тесте на компьютере.
+
+Проверены дневной и ночной цвет с сохранением прозрачности, отсутствие изменений при повторе ресурса в задании, отказ для усечённого файла, чтение макетов и подписи. На полном APK Studio проверена замена прямого цвета уведомления. Отдельно проверены две части AAPT2 с общим новым сертификатом, исходные манифесты, сохранение ночного цвета и всех данных английской конфигурации.
+
+## Прогон на чистом эмуляторе
+
+Тест использует только специально созданное приложение с пакетом local.yaf.fixture.colors и чистую сборку .lab без аккаунта. Скрипт theme-fixture.sh уже вызывается palette.sh. Повторный запуск генерирует другую пару ключей, используйте один и тот же комплект для установки и проверки.
+
+```bash
+adb install-multiple out/theme/base.apk out/theme/en.apk
+adb install build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite theme
+adb logcat -s YafTest
+```
+
+После PASS theme сохраните обе части на компьютере и проверьте независимо от процесса Studio.
+
+```bash
+adb exec-out run-as local.yaf.studio.lab cat cache/part0.apk > out/part0.apk
+adb exec-out run-as local.yaf.studio.lab cat cache/part1.apk > out/part1.apk
+bash tests/verify-theme.sh out/part0.apk out/part1.apk
+```
+
 # 0.24.1-dev · 42
 
 Пройдены сборки debug с -PcustomizerInstall, probe с -PagentLab и release. Нативные библиотеки собраны ранее в этом же рабочем каталоге. Базовые сценарии tests/check.sh и tests/loop.sh включают маршрут прямого запроса, неоднозначное название и разрешения Auto.
