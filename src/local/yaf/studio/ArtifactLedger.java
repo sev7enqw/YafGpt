@@ -24,19 +24,38 @@ final class ArtifactLedger {
         return id;
     }
 
-    boolean verify(String id,String tool,Open open,ExportStore.Guard guard)throws InterruptedException{
-        if(!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"))return false;
-        String suffix=tool.matches("movie|cut_movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
+    static final class Entry {
+        final String name,source;
+        final long size;
+        final byte[] digest;
+        Entry(String name,String source,long size,byte[] digest){
+            this.name=name;this.source=source;this.size=size;this.digest=digest;
+        }
+    }
+    Entry load(String id,String tool){
+        if(!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"))return null;
+        String suffix=tool.matches("provider_export|fs_send")?"folder":tool.matches("movie|cut_movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
             tool.equals("pdf")?"pdf":tool.matches("avatar|photo_filter")?"png":tool.equals("jpg")?"jpg":"";
-        if(suffix.isEmpty())return false;
-        guard.check();
+        if(suffix.isEmpty())return null;
         try(DataInputStream entry=new DataInputStream(new FileInputStream(new File(dir,id)))){
-            if(!entry.readUTF().endsWith("."+suffix))return false;
+            String name=entry.readUTF();
+            if(!name.endsWith("."+suffix))return null;
             String source=entry.readUTF();
-            long remaining=entry.readLong();
+            long size=entry.readLong();
             byte[] expected=new byte[32];
             entry.readFully(expected);
-            if(remaining<=0||entry.read()!=-1)return false;
+            if(size<=0||source.isEmpty()||entry.read()!=-1)return null;
+            return new Entry(name,source,size,expected);
+        }catch(IOException|RuntimeException ex){return null;}
+    }
+    boolean verify(String id,String tool,Open open,ExportStore.Guard guard)throws InterruptedException{
+        guard.check();
+        Entry file=load(id,tool);
+        if(file==null)return false;
+        long remaining=file.size;
+        String source=file.source;
+        byte[] expected=file.digest;
+        try{
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
             try(InputStream in=open.read(source)){
                 if(in==null)return false;

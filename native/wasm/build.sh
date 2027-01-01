@@ -21,7 +21,12 @@ build(){
 if [[ ${1:-} == host ]]; then
     build host out
 else
+    toolchain="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+    if [[ ! -f "$toolchain" ]]; then
+        echo "Using Android NDK clang directly for WAMR (Linux x86_64, API 29)"
+        toolchain="$PWD/native/wasm/ndk-clang.cmake"
+    fi
     for abi in arm64-v8a x86_64;do
-        build "$abi" "out/libs/$abi" -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29
+        build "$abi" "out/libs/$abi" -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-29
     done
 fi

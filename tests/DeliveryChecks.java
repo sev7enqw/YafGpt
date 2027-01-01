@@ -75,7 +75,18 @@ public class DeliveryChecks {
         int[] turns={0};
         Loop noPlan=new Loop(null,(m,h,t)->turns[0]++==0?LoopChecks.call(1,"download","{}"):AutonomyChecks.answer());
         noPlan.run("source and edit");
-        check(turns[0]==3&&noPlan.events.size()==1);
+        check(turns[0]==3&&noPlan.events.size()==1&&noPlan.status.equals("REVIEW"));
+        int[] goals={0};
+        Loop download=new Loop(null,(m,h,t)->{
+            switch(goals[0]++){
+                case 0:return LoopChecks.call(1,"download","{}");
+                case 1:return AutonomyChecks.answer();
+                case 2:return LoopChecks.call(2,"outcomes","{kinds:'download'}");
+                default:return AutonomyChecks.answer();
+            }
+        });
+        download.run("download only");
+        check(download.status.equals("COMPLETED")&&Collections.frequency(download.events,"download")==1);
         JSONArray history=new JSONArray(noPlan.saved);
         history.put(new JSONObject().put("role","user").put("content","stop"));
         check(!new Delivery(history).source);

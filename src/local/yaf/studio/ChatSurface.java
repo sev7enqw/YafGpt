@@ -338,7 +338,10 @@ final class ChatSurface {
             case "read_many":case "read":return "Чтение файлов";
             case "write":case "patch":return "Изменения";
             case "js":case "run":case "analyze":case "transform":return "Выполнение кода";
-            case "apps":case "inspect":case "app_support":return "Приложения";
+            case "player":return "Состояние плеера";
+            case "playback":return "Управление воспроизведением";
+            case "provider_export":case "fs_send":return "Передача и проверка копии";
+            case "apps":case "inspect":case "app_routes":case "app_support":return "Приложения";
             case "search_app":return "Поиск в приложении";
             case "share_text":case "share_result":return "Передача приложению";
             case "archive_info":return "Содержимое архива";

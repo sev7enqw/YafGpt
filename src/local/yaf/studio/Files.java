@@ -31,30 +31,85 @@ class Files {
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
- String sendCopy(Uri source,String mime,String original,byte[] expected)throws Exception{
-    String name="Yaf-"+UUID.randomUUID().toString().substring(0,8)+"-"+original;
-    e.broker.scope();
-    Uri out=DocumentsContract.createDocument(cr,dir,mime,name);
-    if(out==null)throw new Cloud.Issue("Провайдер не создал документ.");
-    boolean verified=false;
-    try{
-        MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=cr.openInputStream(source);OutputStream stream=cr.openOutputStream(out,"w")){
-            if(in==null||stream==null)throw new IOException("provider");
-            byte[] buf=new byte[65536];int n;long written=0;
-            while((n=in.read(buf))!=-1){
-                e.guard();
-                if((written+=n)>Transfers.MAX)throw new Cloud.Issue("Копия ограничена 128 МиБ.");
-                stream.write(buf,0,n);digest.update(buf,0,n);
-            }
+ String send(PhoneDisk disk,String path,String requested,String id,ArtifactLedger.Entry output,boolean auto)throws Exception{
+    if(e.remote||!e.job.work.isEmpty())throw new Cloud.Issue("Только локальный проект.");
+    boolean result=path.equals("/result");
+    VirtualDisk.Path source=result?null:new VirtualDisk.Path(path);
+    if(!result&&!source.mount.matches("work|exports"))throw new Cloud.Issue("Источник — /work, /exports или /result.");
+    String original=result?output.name:new File(source.file()).getName();
+    String mime=Inbox.mime(new File(original));
+    String name=requested==null?Transfers.clean("Yaf-"+UUID.randomUUID().toString().substring(0,8)+"-"+original):requested;
+    try{VerifiedTransfer.name(name);}catch(IOException bad){throw new Cloud.Issue("Нужно новое имя файла до 90 символов без папок.");}
+    String approvedSource=result?path+" • "+AppFacts.clean(original):path;
+    String authority=tree.getAuthority();
+    String target=AppFacts.clean(DocumentsContract.getTreeDocumentId(tree));
+    e.record("Инструмент • "+id);
+    e.state("Подготовка проверяемой копии");
+    VerifiedTransfer.Destination sink=new VerifiedTransfer.Destination(){
+        void requireTree()throws Cloud.Issue{
+            for(UriPermission permission:cr.getPersistedUriPermissions())
+                if(tree.equals(permission.getUri())&&permission.isReadPermission()&&permission.isWritePermission())return;
+            throw new Cloud.Issue("Нужен сохранённый доступ к папке на чтение и запись.");
         }
-        byte[] actual=digest.digest();
-        if(expected!=null&&!MessageDigest.isEqual(actual,expected))throw new Cloud.Issue("Результат изменён.");
-        ExportStore.verify(e::guard,cr.openInputStream(out),actual);
-        verified=true;
-        return "Копия проверена • запрошенное имя "+name;
-    }finally{
-        if(!verified)try{DocumentsContract.deleteDocument(cr,out);}catch(Exception ignored){}
+        public void guard()throws Exception{
+            e.broker.scope();
+            int mode=e.prefs.getInt("policy",1);
+            if(mode==0||auto&&!AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")))
+                throw new Cloud.Issue("Режим доступа или результат изменился.");
+        }
+        public void approve(String label,long size,String hash)throws Exception{
+            requireTree();
+            if(auto)return;
+            e.broker.approve("Передать копию в подключённую папку?",approvedSource+" • "+size+" Б • "+mime+
+                "\n"+authority+" / "+target+" / "+label+"\nSHA-256 "+hash+
+                "\nПровайдер папки может отправить данные в облако.",true,true);
+        }
+        public Map<String,String> children()throws Exception{
+            Map<String,String> ids=new HashMap<>();
+            Uri list=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
+            try(Cursor c=cr.query(list,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME},null,null,null)){
+                if(c==null||c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false))throw new IOException();
+                while(c.moveToNext()){
+                    e.guard();
+                    if(c.isNull(0)||c.isNull(1)||ids.size()>=5000||ids.put(c.getString(0),c.getString(1))!=null)
+                        throw new IOException("listing");
+                }
+            }
+            return ids;
+        }
+        public String create(String label)throws Exception{
+            requireTree();
+            e.store.begin(e.job.id,id+" • "+label);
+            Uri created=DocumentsContract.createDocument(cr,dir,mime,label);
+            if(created==null||!authority.equals(created.getAuthority()))throw new IOException();
+            String key=DocumentsContract.getDocumentId(created);
+            return key;
+        }
+        Uri doc(String key){return DocumentsContract.buildDocumentUriUsingTree(tree,key);}
+        public OutputStream output(String key)throws Exception{return cr.openOutputStream(doc(key),"w");}
+        public InputStream input(String key)throws Exception{return cr.openInputStream(doc(key));}
+        public void discard(String key)throws Exception{
+            if(!DocumentsContract.deleteDocument(cr,doc(key)))throw new IOException();
+        }
+    };
+    sink.guard();
+    try(InputStream in=result?cr.openInputStream(Uri.parse(output.source)):disk.open(source)){
+        VerifiedTransfer.Result verified=VerifiedTransfer.transfer(e.getCacheDir(),in,name,sink,result?output.digest:null);
+        try{
+            e.receipt=new ArtifactLedger(e.getNoBackupFilesDir(),e.job.id).save("copy.folder",
+                DocumentsContract.buildDocumentUriUsingTree(tree,verified.id).toString(),verified.bytes,verified.digest);
+        }catch(IOException ex){
+            e.receipt="";
+            throw new Cloud.Issue("Копия создана, но подтверждение не сохранилось. Не повторяй передачу.");
+        }
+        String hash=verified.hash;
+        return "Проверено чтением • /shared/"+name+" • SHA-256 "+hash;
+    }catch(Cloud.Issue ex){throw ex;}
+    catch(IOException|SecurityException ex){
+        e.guard();
+        if("source changed".equals(ex.getMessage()))throw new Cloud.Issue("Результат изменён. Передача остановлена.");
+        if("collision".equals(ex.getMessage()))throw new Cloud.Issue("Такое имя уже занято. Оригинал сохранён.");
+        throw new Cloud.Issue("Копия не подтверждена. Проверь доступ к папке, имя и размер до 128 МиБ. Проверь папку перед повтором.");
     }
  }
  String bring(Workspace w,String source)throws Exception{

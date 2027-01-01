@@ -14,6 +14,12 @@ public class LedgerChecks {
         ArtifactLedger resumed=new ArtifactLedger(root,42);
         ArtifactLedger.Open ok=uri->new ByteArrayInputStream(source);
         check(resumed.verify(id,"avatar",ok,()->{}));
+        String copy=ledger.save("copy.folder","provider",3,MessageDigest.getInstance("SHA-256").digest(source));
+        check(resumed.load(id,"avatar").name.endsWith(".png"));
+        check(resumed.verify(copy,"fs_send",ok,()->{})&&resumed.verify(copy,"provider_export",ok,()->{}));
+        check(!resumed.verify(copy,"avatar",ok,()->{})&&!resumed.verify(id,"provider_export",ok,()->{}));
+        check(!resumed.verify(copy,"fs_send",uri->{throw new SecurityException();},()->{}));
+        check(!resumed.verify(copy,"provider_export",uri->new ByteArrayInputStream(new byte[]{2,1,3}),()->{}));
         check(resumed.verify(id,"photo_filter",ok,()->{}));
         check(!new ArtifactLedger(root,43).verify(id,"avatar",ok,()->{}));
         check(!resumed.verify(id,"pdf",ok,()->{}));

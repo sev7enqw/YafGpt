@@ -7,9 +7,7 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
-    android.net.Uri generated;
-    String generatedName,generatedMime;
-    byte[] generatedHash;
+    ArtifactLedger.Entry output;
     final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
     YafShell shell;
@@ -24,7 +22,8 @@ final class ToolRegistry {
         if(e.job.budget!=null&&!e.remote&&e.job.work.isEmpty())add("milestones","steps");
         add("compute","program","input","destination");add("filter","path","stages","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
-        add("import_file","source");add("provider_export","path");add("cut_movie","paths","ranges","audio","title");add("export_file","path");
+        add("import_file","source");add("provider_export","path");add("fs_send","path","name");
+        add("player");add("playback","package","command");add("cut_movie","paths","ranges","audio","title");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
         add("web_search","query");add("web_read","url");add("web_find","page","query");
         add("web_follow","link");add("web_download","link");add("web_get","url","filter");add("web_save","page","path");
@@ -71,9 +70,9 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("player|playback|fs_send|provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("provider_export|import_file|import_text|copy|jpg|mute|join|zip"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("fs_send|provider_export|import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -112,7 +111,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -143,7 +142,7 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("player|playback|fs_send|provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.quotas(arg);
@@ -170,6 +169,28 @@ final class ToolRegistry {
             if(shell==null)shell=new YafShell(this);
             String report=shell.execute(arg);
             projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|stream|cat|grep|inspect|run|wasm|python|versions|help");
+            return report;
+        }
+        if(name.matches("player|playback")){
+            e.broker.scope();
+            String command=name.equals("player")?"":a.getString("command");
+            if(name.equals("playback")&&command.isEmpty())throw new IllegalArgumentException();
+            e.record("Инструмент • "+name+" • "+UUID.randomUUID());
+            e.state("Проверяю медиасессию");
+            return PlayerAccess.invoke(e,arg,command);
+        }
+        if(name.matches("fs_send|provider_export")){
+            e.broker.scope();
+            if(e.job.scope.isEmpty())throw new Cloud.Issue("Подключи папку в Проектах.");
+            if(disk==null)disk=new PhoneDisk(e,w);
+            boolean alias=name.equals("fs_send");
+            boolean result=alias?arg.equals("/result"):arg.equals("@last");
+            if(result&&output==null)throw new Cloud.Issue("Нет проверенного результата текущей задачи. Проверь файлы проекта.");
+            boolean auto=!alias&&result&&AutoPolicy.folder(e.prefs.getInt("policy",1),e.remote,e.job.scope,e.prefs.getString("allow/outputTree",""));
+            String path=result?"/result":alias?arg:"/work/"+arg;
+            String report=new Files(e).send(disk,path,alias?a.getString("name"):null,
+                name+" "+UUID.randomUUID(),output,auto);
+            approvedOutput=auto;
             return report;
         }
         if(name.startsWith("fs_")){
@@ -257,14 +278,8 @@ final class ToolRegistry {
         if(name.equals("app_support"))AppFacts.mime(a.getString("mime"));
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
-        boolean generatedCopy=name.equals("provider_export")&&arg.equals("@last");
-        if(generatedCopy){
-            if(generated==null)throw new Cloud.Issue("В этой задаче ещё нет готового результата Studio.");
-            detail="Создать копию "+generatedName+" в подключённой папке";
-        }
-        boolean folderAuto=generatedCopy&&AutoPolicy.folder(e.prefs.getInt("policy",1),e.remote,e.job.scope,e.prefs.getString("allow/outputTree",""));
-        if(folderAuto||localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|provider_export|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -315,7 +330,7 @@ final class ToolRegistry {
                 e.store.begin(e.job.id,name+" "+call);
                 return w.write("notes/"+call+".txt",arg);
             }
-            if(name.matches("provider_export|import_file|import_text|copy|jpg|mute|join|zip"))
+            if(name.matches("fs_send|provider_export|import_file|import_text|copy|jpg|mute|join|zip"))
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
@@ -323,14 +338,6 @@ final class ToolRegistry {
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
         switch(name){
             case "routes":return Inbox.routes(e,w,arg);
-            case "provider_export":
-                Files folder=new Files(e);
-                if(generatedCopy){
-                    String copied=folder.sendCopy(generated,generatedMime,generatedName,generatedHash);
-                    approvedOutput=folderAuto;return copied;
-                }
-                java.io.File source=Inbox.file(w,arg);
-                return folder.sendCopy(android.net.Uri.fromFile(source),Inbox.mime(source),source.getName(),null);
             case "cut_movie":
                 e.foreground(true);
                 return Movie.cut(e,w,arg,a.getString("ranges"),a.getString("audio"),a.getString("title"));
@@ -362,8 +369,16 @@ final class ToolRegistry {
                 android.content.pm.PackageInfo info=e.getPackageManager().getPackageInfo(pkg,0);
                 android.content.pm.ProviderInfo provider=e.job.scope.isEmpty()?null:e.getPackageManager()
                     .resolveContentProvider(android.net.Uri.parse(e.job.scope).getAuthority(),0);
+                boolean owned=provider!=null&&pkg.equals(provider.packageName);
+                int mode=e.prefs.getInt("policy",1);
+                JSONObject env=environment();
+                boolean disclose=PlayerAccess.mayShare(e,pkg);
+                JSONArray routes=BridgeCatalog.routes(mode!=0,owned,env.getBoolean("externalReadGrant"),
+                    env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
+                    disclose,disclose);
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
-                    .put("connectedFolderOwnedByApp",provider!=null&&pkg.equals(provider.packageName))
+                    .put("backgroundRoutes",routes)
+                    .put("connectedFolderOwnedByApp",owned)
                     .put("api",android.os.Build.VERSION.SDK_INT).put("formats",matches)
                     .put("scope","Visible Android activities, no private access. Background alternatives run in Studio.").toString();
             }

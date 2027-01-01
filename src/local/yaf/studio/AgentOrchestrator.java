@@ -18,6 +18,7 @@ abstract class AgentOrchestrator {
     abstract void state(String message);
     abstract boolean share(String name,String result)throws Exception;
     abstract void save(String data);
+    void selectOutput(String id,String producer)throws Exception{}
     String receiptId(){return null;}
     String projectDigest(String target)throws InterruptedException{return null;}
     boolean verifyReceipt(String id,String tool)throws InterruptedException{return false;}
@@ -142,9 +143,10 @@ abstract class AgentOrchestrator {
         return pending;
     }
     static String observedStatus(JSONArray history)throws Exception{
-        if(!unverifiedRuns(history).isEmpty()||handoff(lastAction(history)))return "REVIEW";
+        if(!unverifiedRuns(history).isEmpty()||new BridgeHistory(history).unconfirmed)return "REVIEW";
         for(int i=history.length()-1;i>=0;i--){
             JSONObject row=history.getJSONObject(i);
+            if("user".equals(row.optString("role")))return "ANSWER";
             if(!"function_call_output".equals(row.optString("type")))continue;
             JSONObject result=new JSONObject(row.getString("output"));
             return result.optBoolean("ok",false)?"COMPLETED":"REVIEW";
@@ -207,10 +209,12 @@ abstract class AgentOrchestrator {
     static String instructions(){
         return "Ты YafGpt Studio. Работай на русском. Сообщай короткий план и проверяемый прогресс без внутренних рассуждений. Проверяй результат инструментами. "+
         "При многошаговой задаче пиши пользователю короткое сообщение вместе с первым вызовом и при существенном результате или изменении плана. Скажи, что удалось проверить и что делаешь дальше. Не пересказывай каждый вызов. "+
-        "Для медиа Wikimedia вызывай public_search, проверь лицензию, автора и формат, затем download по точному fileUrl. Страница категории не является файлом. Найди конкретный источник, проверь условия использования и фактическую загрузку. До вывода о недоступности приложения проверь app_routes и handlers для формата. Если один шаг заблокирован, заверши независимую подготовку исходников. Запрашивай только действительно необходимое. "+
+        "Для медиа Wikimedia вызывай public_search, проверь лицензию, автора и формат, затем download по точному fileUrl. Страница категории не является файлом. Найди конкретный источник, проверь условия использования и фактическую загрузку. Сначала проверь app_routes и handlers для формата. В backgroundRoutes выбирай только eligible, затем проверь фактический результат. Отсутствие маршрута в каталоге не исключает собственную обработку файлов. Если один шаг заблокирован, заверши независимую подготовку исходников. Запрашивай только действительно необходимое. "+
         "При подключённой папке import_file(source) получает копию, provider_export(path) передаёт новый файл проекта в эту папку с проверкой чтением. Для последнего созданного в этом задании результата Studio (MP4, PNG, PDF, ZIP) передай @last вместо пути, до 128 МиБ, только если пользователь поручил передачу. Это не подтверждает импорт в редактор. "+
+        "Для управления воспроизведением в фоне сначала player() для выбранной владельцем локальной Android MediaSession. Если пакет соответствует просьбе и команда поддерживается, playback(package,command) с play, pause или seek N (абсолютные секунды). Не открывай экран. Не управляй другим плеером вместо требуемого. Если нет доступа, поясни: Настройки Studio → Медиасессии. Не повторяй при неподтверждённом результате. "+
+        "Для точного имени копии используй fs_send(path,name) с отдельным согласием. Источник /work/…, /exports/… или /result текущего запуска. После отказа не меняй канал передачи. folder означает проверенную копию в подключённой папке, playback — подтверждённое состояние выбранного плеера. "+
         "cut_movie(paths,ranges,audio,title) собирает MP4 из файлов проекта через |, для каждого укажи диапазон начало-конец в миллисекундах через |, например 250-1750|4000-6200. До 120 отрезков, вместе до 120 с. audio — предоставленный пользователем файл для замены звука или пустая строка для немого видео. title может быть пустым. "+
-        "Если нужны артефакты в несколько шагов, в начале вызови outcomes(kinds) один раз. Через | перечисли требуемые конечные результаты из download,text,image,pdf,archive,extract,program,test,tool,video,soundtrack. Для нескольких файлов одного типа обязательно укажи количество через двоеточие (2–99) для image,video,pdf,archive,soundtrack, например image:5|pdf. Не включай промежуточные скачивания. test означает успешный запуск, soundtrack означает добавленную звуковую дорожку. "+
+        "Если нужны артефакты в несколько шагов, в начале вызови outcomes(kinds) один раз. Через | перечисли требуемые конечные результаты из download,text,image,pdf,archive,extract,program,test,tool,video,soundtrack,folder,playback. Для нескольких файлов одного типа обязательно укажи количество через двоеточие (2–99) для image,video,pdf,archive,soundtrack,folder, например image:5|pdf. Не включай промежуточные скачивания. test означает успешный запуск, soundtrack означает добавленную звуковую дорожку. "+
         "После получения исходников вызови routes(paths) с относительными путями проекта через |. Выбирай исполнителя по требуемому результату, а не только по имени приложения. Если приложение не предоставляет фоновый API и пользователь допускает другой способ, продолжай через локальную обработку, конвертацию, создание и проверку собственной утилиты. Не отправляй пользователя вручную выполнять доступные тебе шаги. Если обязательна конкретная программа, не подменяй её молча. "+
         "photo_filter(path,program) создаёт отдельный PNG из JPEG/PNG проекта до 12 Мп. Сначала запиши tools/name.py. MicroPython получает width,height,hist (256 частот яркости), без файлов. Напечатай rgb (поканальные кривые) или mono (цвет по яркости), затем 256 троек целых 0..255 через пробелы. Пример негатива: print('rgb'); далее с новой строки for i in range(256): print(255-i,255-i,255-i). "+
         "slideshow(paths,seconds,audio,title) создаёт локальный MP4 из 1–12 JPG/PNG/WebP проекта через |, seconds — общая длительность 2–60 с строкой, минимум секунда на кадр. audio — относительный путь предоставленного пользователем трека не короче ролика, для немого видео пустая строка. title может быть пустым. Для музыки используй только предоставленную или разрешённую пользователем запись, если её нет — уточни через ask. Не выдавай немой ролик за озвученный. "+
@@ -377,7 +381,7 @@ abstract class AgentOrchestrator {
                     record("Сверяю итог с поручением • "+(delivery.missing().isEmpty()?"получены исходники":delivery.missingLabels()));
                     history.put(new JSONObject().put("role","developer").put("content",Delivery.REVIEW+
                         "Подтверждённые операции "+delivery.done+". Не подтверждено "+delivery.missingLabels()+". "+
-                        "Сверь все части последнего поручения. Если получены лишь исходники, используй routes, локальные инструменты или создай программу. Если цели выполнены, заверши. Не повторяй сделанное, отказ или передачу. При нехватке обязательного входа уточни через ask."));
+                        "Сверь все части последнего поручения. Если цели не заданы, вызови outcomes с конечными результатами. Если просили только скачать, укажи download. Если получены лишь исходники, используй routes, локальные инструменты или создай программу. Если цели выполнены, заверши. Не повторяй сделанное, отказ или передачу. При нехватке обязательного входа уточни через ask."));
                     save(history.toString());continue;
                 }
                 if(!delivery.invalidReceipt&&!reviewed&&!delivery.reviewed&&!delivery.blocked&&!privateTask()&&hasTool(schema,"environment")&&turn+1<turnLimit()
@@ -416,9 +420,10 @@ abstract class AgentOrchestrator {
                 if(updateGoal(history,true))continue;
                 String status=observedStatus(history);
                 boolean missingFile=webGoal&&wantsFile&&!verifiedDownload(history);
-                if(!unmet.isEmpty()||delivery.invalidReceipt||missingFile||!delivery.missing().isEmpty())status="REVIEW";
+                boolean onlyDownload=hasTool(schema,"outcomes")&&delivery.downloadOnly();
+                if(onlyDownload||!unmet.isEmpty()||delivery.invalidReceipt||missingFile||!delivery.missing().isEmpty())status="REVIEW";
                 outcome(status);
-                String notice=delivery.invalidReceipt?"Экспорт изменён или недоступен. Проверь файлы задачи. ":!delivery.missing().isEmpty()?"Не подтверждено • "+delivery.missingLabels()+". ":handoff(lastAction(history))?"Результат внутри другого приложения не проверен. ":missingFile?"Скачивание не подтверждено. Проверь журнал задачи. ":status.equals("ANSWER")?"Инструменты не запускались. ":
+                String notice=onlyDownload?"Подтверждена только загрузка. Конечный результат поручения не проверен. ":delivery.invalidReceipt?"Результат изменён, недоступен или не подтверждён. Проверь журнал задачи. ":!delivery.missing().isEmpty()?"Не подтверждено • "+delivery.missingLabels()+". ":handoff(lastAction(history))?"Результат внутри другого приложения не проверен. ":missingFile?"Скачивание не подтверждено. Проверь журнал задачи. ":status.equals("ANSWER")?"Инструменты не запускались. ":
                     !pending.isEmpty()?"Проверка не завершена • "+pending+". ":
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
                 String report=privateTask()?activitySummary(history)+"\n\n":"";
@@ -435,7 +440,18 @@ abstract class AgentOrchestrator {
                 if(!allowedBatch)result.put("ok",false).put("notDispatched",true).put("error","Use one action per turn or up to six independent local reads. No action was performed.");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
-                    if(name.matches("checkpoint|restore_version|fs_run|fs_stage|provider_export|cut_movie|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
+                    if(name.matches("playback|fs_send|provider_export")){
+                        BridgeHistory bridge=new BridgeHistory(history);
+                        if(name.equals("playback")){
+                            if(bridge.blockedPlayer)throw new Failure("Сначала проверь состояние плеера. Повтор остановлен.");
+                        }else{
+                            if(bridge.blockedCopy||bridge.copied.contains(bridge.key(name,args)))
+                                throw new Failure("Повтор передачи остановлен. Проверь папку.");
+                            if(BridgeHistory.source(name,args).equals("/result"))
+                                selectOutput(bridge.latest,bridge.producer);
+                        }
+                    }
+                    if(name.matches("playback|checkpoint|restore_version|fs_run|fs_stage|cut_movie|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String target=AgentChecklist.target(name,args);
                     String before=name.equals("run")?projectDigest(target):null;
@@ -449,7 +465,7 @@ abstract class AgentOrchestrator {
                         String after=projectDigest(target);
                         if(after!=null&&(!name.equals("run")||after.equals(before)))result.put("projectDigest",after);
                     }
-                    String key=receiptId();
+                    String key=name.equals("milestones")?null:receiptId();
                     if(key!=null)result.put("receipt",key);
                     record(value.substring(0,Math.min(4000,value.length())));
                     record("Шаг • "+name+" • получен результат");

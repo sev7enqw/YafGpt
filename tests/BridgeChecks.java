@@ -1,0 +1,110 @@
+package local.yaf.studio;
+import java.io.*;
+import java.util.*;
+import org.json.*;
+
+public class BridgeChecks {
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    static class Player implements Playback.Port {
+        int sent,waits;boolean responds;
+        public Playback.State read(){return new Playback.State(responds&&waits>1?"paused":"playing",2000,Playback.PAUSE|Playback.PLAY);}
+        public void dispatch(int action,long ms){check(action==Playback.PAUSE);sent++;}
+        public void waitForUpdate(){waits++;}
+    }
+    static class Folder implements VerifiedTransfer.Destination {
+        Map<String,String> names=new HashMap<>();
+        boolean corrupt,approved;
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        public void guard(){}
+        public void approve(String n,long bytes,String hash){check(bytes==3&&hash.length()==64);approved=true;}
+        public Map<String,String> children(){return new HashMap<>(names);}
+        public String create(String name){check(approved);names.put("new",name);return "new";}
+        public OutputStream output(String id){return data;}
+        public InputStream input(String id){return new ByteArrayInputStream(corrupt?new byte[3]:data.toByteArray());}
+        public void discard(String id){names.remove(id);}
+    }
+    static void transfer(Folder f)throws Exception{
+        VerifiedTransfer.transfer(new File(System.getProperty("java.io.tmpdir")),new ByteArrayInputStream(new byte[]{1,2,3}),"demo.bin",f,null);
+    }
+    static void event(JSONArray h,String tool,String args,String data)throws Exception{
+        String id="bridge-"+h.length();
+        h.put(new JSONObject().put("type","function_call").put("call_id",id).put("name",tool).put("arguments",args));
+        h.put(new JSONObject().put("type","function_call_output").put("call_id",id).put("output",data));
+    }
+    static void evidence()throws Exception{
+        JSONArray h=AgentOrchestrator.initial("export","");
+        event(h,"outcomes","{kinds:'folder:2|playback'}","{ok:true}");
+        event(h,"read","{}","{ok:true,result:'Проверено чтением • /shared/demo.bin',receipt:'fake'}");
+        event(h,"open","{}","{ok:false,error:denied}");
+        event(h,"apps","{}","{ok:true}");
+        check(!new BridgeHistory(h).unconfirmed);
+        event(h,"open","{}","{ok:true}");
+        event(h,"apps","{}","{ok:true}");
+        check(AgentOrchestrator.observedStatus(h).equals("REVIEW"));
+        check(new Delivery(h).done.isEmpty());
+        event(h,"avatar","{}","{ok:true,receipt:'source1'}");
+        event(h,"provider_export","{path:'@last'}","{ok:true,receipt:'dest'}");
+        BridgeHistory first=new BridgeHistory(new JSONArray(h.toString()));
+        check(first.latest.equals("source1")&&first.copied.contains(first.key("fs_send",new JSONObject("{path:'/result'}"))));
+        event(h,"pdf","{}","{ok:true,receipt:'source2'}");
+        BridgeHistory next=new BridgeHistory(h);
+        check(!next.copied.contains(next.key("provider_export",new JSONObject("{path:'@last'}"))));
+        event(h,"fs_send","{path:'/result'}","{ok:true,receipt:'dest'}");
+        check(new Delivery(h,(id,tool)->true).earned("folder")==1);
+        check(new Delivery(h,(id,tool)->!id.equals("dest")).invalidReceipt);
+        event(h,"fs_send","{path:'/work/file'}","{ok:true,receipt:'dest2'}");
+        event(h,"playback","{package:'demo',command:'pause'}","{ok:true,result:'{package:demo,verified:true,state:paused,reportedPositionMs:10}'}");
+        check(new Delivery(h,(id,tool)->true).missing().isEmpty());
+        event(h,"playback","{package:'other',command:'pause'}","{ok:true,result:'{package:demo,verified:true,state:paused,reportedPositionMs:10}'}");
+        check(new Delivery(h,(id,tool)->true).invalidReceipt);
+        h.put(new JSONObject().put("role","user").put("content","new task"));
+        check(new BridgeHistory(h).latest.isEmpty());
+        event(h,"provider_export","{path:'file'}","{ok:false,error:'withheld'}");
+        event(h,"player","{}","{ok:true}");
+        check(new BridgeHistory(h).blockedCopy&&AgentOrchestrator.observedStatus(h).equals("REVIEW"));
+        int[] turns={0};
+        DeliveryChecks.Loop retry=new DeliveryChecks.Loop(h.toString(),(m,history,t)->turns[0]++==0?
+            LoopChecks.call(77,"fs_send","{path:'/work/file',name:'other.bin'}"):AutonomyChecks.answer());
+        retry.run("export");
+        check(!retry.events.contains("fs_send")&&retry.status.equals("REVIEW"));
+        System.out.println("PASS paired bridge receipts, alias denial across restart, changed task, wrong player, distinct copies, UI handoff then discovery");
+    }
+    public static void main(String[] args)throws Exception{
+        evidence();
+        check(BridgeCatalog.routes(true,false,true,true,true,false,true).length()==0);
+        JSONArray denied=BridgeCatalog.routes(false,true,true,true,true,true,false);
+        for(int i=0;i<denied.length();i++){
+            JSONObject row=denied.getJSONObject(i);
+            check(!row.getBoolean("auto")&&row.getBoolean("eligible")==row.getString("tool").equals("player"));
+        }
+        JSONArray eligible=BridgeCatalog.routes(true,true,true,true,true,true,true);
+        check(eligible.length()==5&&eligible.getJSONObject(1).getBoolean("auto")&&!eligible.getJSONObject(2).getBoolean("auto"));
+        check(!BridgeCatalog.routes(true,true,false,true,true,false,false).getJSONObject(1).getBoolean("eligible"));
+        System.out.println("PASS routes: provider owner, revoked grant, read-only mode, auto scope and selected player");
+        Folder clean=new Folder();
+        try{VerifiedTransfer.transfer(new File(System.getProperty("java.io.tmpdir")),new ByteArrayInputStream(new byte[]{1,2,3}),
+            "demo.bin",clean,new byte[32]);throw new AssertionError();}
+        catch(IOException mismatch){check(!clean.approved&&clean.names.isEmpty());}
+        Folder revoked=new Folder(){public void guard(){if(approved)throw new SecurityException();}};
+        try{transfer(revoked);throw new AssertionError();}catch(SecurityException expected){check(revoked.names.isEmpty());}
+        Folder reused=new Folder(){
+            public String create(String name){return "old";}
+        };
+        reused.names.put("old","important.bin");
+        try{transfer(reused);throw new AssertionError();}catch(IOException expected){
+            check(reused.data.size()==0&&reused.names.containsKey("old"));
+        }
+        Player p=new Player();
+        check(!Playback.execute(new Playback.Command("play"),p).sent);
+        p.responds=true;
+        check(Playback.execute(new Playback.Command("pause"),p).sent&&p.sent==1);
+        p.responds=false;
+        try{Playback.execute(new Playback.Command("pause"),p);throw new AssertionError();}catch(IOException expected){check(p.sent==2);}
+        try{Playback.execute(new Playback.Command("seek 5"),p);throw new AssertionError();}catch(IOException expected){check(p.sent==2);}
+        Folder f=new Folder();transfer(f);
+        try{transfer(f);throw new AssertionError();}catch(IOException expected){check(f.data.size()==3);}
+        Folder damaged=new Folder();damaged.corrupt=true;
+        try{transfer(damaged);throw new AssertionError();}catch(IOException expected){check(damaged.names.isEmpty());}
+        System.out.println("PASS player readback, duplicate, timeout, unsupported seek, folder hash, collision and cleanup");
+    }
+}

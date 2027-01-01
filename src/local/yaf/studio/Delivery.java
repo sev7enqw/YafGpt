@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
-    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack";
+    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder";
     // Legacy kinds imply one output. Explicit quotas require distinct export receipts.
     static Map<String,Integer> quotas(String value){
         Map<String,Integer> result=new LinkedHashMap<>();
@@ -16,7 +16,7 @@ final class Delivery {
                 throw new IllegalArgumentException();
             int count=1;
             if(parts.length==2){
-                if(!kind.matches("image|video|pdf|archive|soundtrack")||
+                if(!kind.matches("image|video|pdf|archive|soundtrack|folder")||
                     !parts[1].matches("[2-9]|[1-9][0-9]"))throw new IllegalArgumentException();
                 count=Integer.parseInt(parts[1]);
             }
@@ -76,6 +76,25 @@ final class Delivery {
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
                 continue;
             }
+            if(name.matches("provider_export|fs_send")){
+                String key=out.optString("receipt");
+                if(key.isEmpty()||!verify.valid(key,name))invalidReceipt=true;
+                else confirmed("folder",key);
+                continue;
+            }
+            if(name.equals("playback")){
+                try{
+                    JSONObject reported=new JSONObject(value);
+                    JSONObject args=new JSONObject(call.getString("arguments"));
+                    String pkg=args.getString("package");
+                    if(!pkg.isEmpty()&&pkg.equals(reported.getString("package"))&&reported.getBoolean("verified")&&
+                        new Playback.Command(args.getString("command")).matches(
+                            new Playback.State(reported.getString("state"),reported.getLong("reportedPositionMs"),0)))
+                        done.add("playback");
+                    else invalidReceipt=true;
+                }catch(JSONException|IllegalArgumentException ex){invalidReceipt=true;}
+                continue;
+            }
             if(out.has("receipt")&&name.matches("avatar|photo_filter|jpg|cut_movie|movie|join|mute|slideshow|pack|zip|pdf")){
                 String key=out.optString("receipt");
                 if(key.isEmpty()||!verify.valid(key,name)){
@@ -122,15 +141,18 @@ final class Delivery {
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
-        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка"};
+        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке"};
         for(String kind:missing()){
             int need=required.get(kind);
             labels.add(names[kinds.indexOf(kind)]+(need>1?" ("+earned(kind)+"/"+need+")":""));
         }
         return String.join(", ",labels);
     }
+    boolean downloadOnly(){
+        return expected.isEmpty()&&done.equals(Collections.singleton("download"));
+    }
     boolean review(String last){
-        return !blocked&&!reviewed&&(!missing().isEmpty()||source&&expected.isEmpty()&&last.matches(
+        return !blocked&&!reviewed&&(!missing().isEmpty()||downloadOnly()||source&&expected.isEmpty()&&last.matches(
             "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|environment|read|fs_list"));
     }
     static int[][] cuts(String ranges,int count){

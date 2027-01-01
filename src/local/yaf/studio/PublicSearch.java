@@ -63,7 +63,7 @@ final class PublicSearch {
     static String run(String source,String query)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(url(source,query)).openConnection();
         c.setConnectTimeout(8000);c.setReadTimeout(12000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-        c.setRequestProperty("User-Agent","YafGptStudio/0.22 (https://github.com/sev7enqw/YafGpt)");
+        c.setRequestProperty("User-Agent","YafGptStudio/0.23 (https://github.com/sev7enqw/YafGpt)");
         try{
             if(c.getResponseCode()!=200)throw new IOException("Wikimedia HTTP "+c.getResponseCode());
             try(Reader in=new InputStreamReader(c.getInputStream(),"UTF-8")){
