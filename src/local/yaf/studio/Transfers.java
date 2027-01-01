@@ -71,7 +71,7 @@ final class Transfers {
     static String fetch(OkHttpClient http,Workspace w,HttpUrl url,Progress progress,Redirect redirect)throws Exception{
         for(int hops=0;hops<=4;hops++){
             Workspace.check();
-            Request request=new Request.Builder().url(url).header("Accept-Encoding","identity").header("User-Agent","YafGptStudio/0.15").build();
+            Request request=new Request.Builder().url(url).header("Accept-Encoding","identity").header("User-Agent","YafGptStudio/0.16").build();
             try(Response r=http.newCall(request).execute()){
                 if(r.isRedirect()){
                     String location=r.header("Location");

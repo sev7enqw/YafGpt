@@ -17,25 +17,31 @@ final class Inbox {
         return type==null?"application/octet-stream":type;
     }
     static String download(Engine e,Workspace w,String link)throws Exception{
+        return download(e,w,link,false);
+    }
+    static String download(Engine e,Workspace w,String link,boolean observed)throws Exception{
+        return download(e,w,link,observed,false);
+    }
+    static String download(Engine e,Workspace w,String link,boolean observed,boolean redirects)throws Exception{
         int mode=e.prefs.getInt("policy",1);
         if(e.remote||mode==0)throw new Cloud.Issue("Загрузка доступна локально в режиме записи.");
         try{
             Transfers.parse(link);
             e.broker.scope();
-            boolean direct=e.job.request.equals("/download "+link);
+            boolean direct=observed||e.job.request.equals("/download "+link);
             if(!direct||mode!=2)e.broker.approve("Скачать в проект и Загрузки?",link,true,!direct);
             e.record("Инструмент • download • "+UUID.randomUUID());
             e.state("Подключаюсь к серверу");
             e.store.begin(e.job.id,"download");
             long[] last={0};
-            String path=Transfers.download(w,link,(n,total)->{
+            String path=Transfers.fetch(e.webClient(),w,Transfers.parse(link),(n,total)->{
                 e.guard();
                 long now=android.os.SystemClock.elapsedRealtime();
                 if(now-last[0]>=700||n==total){
                     last[0]=now;
                     e.state("Скачано • "+n/1024+" КиБ"+(total>0?" из "+total/1024:""));
                 }
-            },url->e.broker.approve("Перейти на другой сайт?",url,true,true));
+            },url->{e.broker.scope();if(!redirects||e.prefs.getInt("policy",1)!=2||!e.prefs.getBoolean("allow/publicWeb",false))e.broker.approve("Перейти на другой сайт?",url,true,true);else e.record("Переход • "+Transfers.parse(url).host());});
             File f=file(w,path);
             String result="Скачано и проверено • "+path+" • "+f.length()+" Б";
             e.record(result);

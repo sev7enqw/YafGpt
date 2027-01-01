@@ -8,7 +8,7 @@ public class LoopChecks {
     static Workspace w;
     static String saved;
     static int writes;
-    static boolean steering;
+    static boolean steering,web;
     static JSONArray call(int id,String name,String args)throws Exception{
         return new JSONArray().put(new JSONObject().put("type","function_call").put("call_id","c"+id)
             .put("name",name).put("arguments",args));
@@ -22,7 +22,7 @@ public class LoopChecks {
                 history.put(new JSONObject().put("role","user").put("content","stop writing"));
                 return true;
             }
-            JSONArray schemas(){return new JSONArray();}
+            JSONArray schemas()throws Exception{return web?new JSONArray("[{tools:[{name:web_read}]}]"):new JSONArray();}
             void guard(){}
             void save(String s){saved=s;}
             void state(String s){}
@@ -96,6 +96,20 @@ public class LoopChecks {
         check(AgentOrchestrator.observedStatus(start).equals("REVIEW"));
         start.put(new JSONObject().put("type","function_call_output").put("output","{\"ok\":true}"));
         check(AgentOrchestrator.observedStatus(start).equals("COMPLETED"));
+        saved=null;web=true;
+        int[] turns={0};
+        String unverified=loop((m,h,t)->{
+            turns[0]++;
+            return new JSONArray("[{type:message,content:[{text:'готово'}]}]");
+        }).run("Скачай отчёт с сайта");
+        check(turns[0]==2&&unverified.startsWith("Скачивание не подтверждено"));
+        JSONArray verified=call(90,"web_download","{}");
+        verified.put(new JSONObject().put("type","function_call_output").put("call_id","c90")
+            .put("output",new JSONObject().put("ok",true).put("result","Скачано и проверено • inbox/sample").toString()));
+        check(AgentOrchestrator.verifiedDownload(verified));
+        verified.getJSONObject(0).put("name","read");
+        check(!AgentOrchestrator.verifiedDownload(verified));
+        System.out.println("PASS single web retry, missing download evidence and unrelated output");
         System.out.println("PASS project instructions and observed statuses");
         System.out.println("PASS superseded call discarded, older results compacted");
         System.out.println("PASS scripted loop: malformed args, disconnect, resume, replay guard, diff, withheld data, duplicate call ID");

@@ -275,12 +275,12 @@ public class Desk extends Activity {
  button(body,"Сбросить правила и отключить папку",v->{
  if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
- text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. Auto с контекстом разрешает передачу OpenAI данных проекта и вывода программ до сброса. Поиск Wikimedia отправляет подтверждённый запрос в Википедию или Commons. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
+ text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. Auto с контекстом разрешает передачу OpenAI данных проекта и вывода программ до сброса. Веб-поиск передаёт запрос DuckDuckGo. Чтение страниц и загрузки связываются с выбранными сайтами. Auto с контекстом также передаёт модели прочитанные веб-данные. Поиск Wikimedia отправляет подтверждённый запрос в Википедию или Commons. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
-    String[] licenses={"QuickJS","Apache-2.0"};
-    new AlertDialog.Builder(this).setTitle("QuickJS, AndroidX, OkHttp и Okio").setItems(licenses,(dialog,index)->{
+    String[] licenses={"QuickJS","Apache-2.0","jsoup"};
+    new AlertDialog.Builder(this).setTitle("QuickJS, AndroidX, OkHttp, Okio и jsoup").setItems(licenses,(dialog,index)->{
         try(java.io.InputStream stream=getAssets().open("licenses/"+licenses[index]+".txt");
             java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(stream,"UTF-8"))){
             StringBuilder contents=new StringBuilder();String line;
@@ -309,12 +309,12 @@ public class Desk extends Activity {
  }
  void autoMode(boolean share){
     if(locked())return;
-    resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/projectContext",share).apply();
+    resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/publicWeb",share).putBoolean("allow/projectContext",share).apply();
  }
  void policy(){if(locked())return;
  chat.sheet("Доступ к проекту",rules,i->{
  if(i==2)new AlertDialog.Builder(this).setTitle("Auto · "+prefs.getString("project","Studio"))
- .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом проекта OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
+ .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом разрешён поиск по словам задания в DuckDuckGo, чтение найденных сайтов и скачивание по найденным ссылкам по запросу. Страницы передаются OpenAI. Не вводи секреты. OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
  .setNegativeButton("Отмена",null).setNeutralButton("Только локально",(x,y)->autoMode(false))
  .setPositiveButton("С контекстом",(x,y)->autoMode(true)).show();
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}

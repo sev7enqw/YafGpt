@@ -1,0 +1,58 @@
+--------- beginning of main
+--------- beginning of system
+01-01 09:29:24.947  4089  4146 I YafTest : В очереди • #2
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : #2 › Изучи материалы Quarterly и скачай отчёт
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • web_search • 1be1eab2-00d2-4d4c-b66e-f1ac215db726
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Страница • html.duckduckgo.com • ссылок 1
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Search
+01-01 09:29:24.947  4089  4146 I YafTest : https://html.duckduckgo.com/html/?q=Quarterly%20official
+01-01 09:29:24.947  4089  4146 I YafTest : Страница bbd9f619
+01-01 09:29:24.947  4089  4146 I YafTest : Documents
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : bbd9f619-1  Documents  https://fixture.invalid/docs
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • web_follow • 3c8a65f0-028d-4b10-b27c-f303ade4ea79
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Страница • fixture.invalid • ссылок 1
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Quarterly
+01-01 09:29:24.947  4089  4146 I YafTest : https://fixture.invalid/docs
+01-01 09:29:24.947  4089  4146 I YafTest : Страница ced63f66
+01-01 09:29:24.947  4089  4146 I YafTest : Report
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : ced63f66-1  Report  https://cdn.invalid/report.txt
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • web_save • 0700989a-b7b0-4e05-a6cd-bf41e71dea31
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Записано • page.txt • 46 символов
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • web_find • f641125a-9dcf-4aea-92b7-e6da7d3b465d
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Quarterly
+01-01 09:29:24.947  4089  4146 I YafTest : https://fixture.invalid/docs
+01-01 09:29:24.947  4089  4146 I YafTest : Страница ced63f66
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : ced63f66-1  Report  https://cdn.invalid/report.txt
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • web_download • 003cca0c-48a3-4190-9af1-61374c86761e
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Выбрана ссылка • Report • cdn.invalid
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • download • 481221e3-f7e7-4cf8-84bb-d04b14e3e889
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Скачано и проверено • inbox/7d586064-efb/report.txt • 21 Б
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Скачано и проверено • inbox/7d586064-efb/report.txt • 21 Б
+01-01 09:29:24.947  4089  4146 I YafTest : Копия • Download/YafGpt
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Инструмент • read • c98e207a-081e-4a6e-b444-4e4dbd62971a
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Verified document 137
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:24.947  4089  4146 I YafTest : Ответ модели • WEB COMPLETE
+01-01 09:29:24.947  4089  4146 I YafTest :
+01-01 09:29:27.304  4089  4146 I YafTest : PASS background web: scripted model, HTTP fixtures, follow, save, find, download, read, MediaStore verified

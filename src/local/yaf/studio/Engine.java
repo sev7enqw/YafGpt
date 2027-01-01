@@ -193,6 +193,7 @@ public class Engine extends Service {
     checkTaskGrant();
     record("Доступ задачи #"+job.id+" • отдельная область, QuickJS, обмен с OpenAI");
  }
+ okhttp3.OkHttpClient webClient(){return Transfers.client;}
  String process(String s)throws Exception{
  if(s.equals("#login")&&!remote){state("Вход в ChatGPT");Cloud.login(this);return "Вход подтверждён.";}
  broker.scope();
@@ -257,7 +258,7 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));
@@ -295,6 +296,7 @@ public class Engine extends Service {
  synchronized boolean start(String s,boolean tg,String thread){
     if(off||s.length()>150000||s.isEmpty())return false;
     // Resolve only the original local request, before OAuth creates a model checkpoint.
+    if(!tg&&!Navigation.webCommand(s).isEmpty())s=Navigation.webCommand(s);
     if(!tg&&!Navigation.directDownload(s).isEmpty())s=Navigation.directDownload(s);
     String target=Navigation.target(s);
     if(!tg&&!target.isEmpty()&&!s.startsWith("/")){

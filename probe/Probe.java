@@ -145,12 +145,46 @@ public class Probe extends Activity {
         Log.i("YafTest","PASS content URI attachment, verified ZIP, thread isolation, restore and Auto unpack through Engine");
         Log.i("YafTest","PASS Desk submit, persisted feed, new chat and restored draft");
     }
+    static volatile boolean background;
+    static final String BODY="Verified document 137";
+    protected void onPause(){super.onPause();background=true;}
+    void webTest()throws Exception{
+        SharedPreferences p=getSharedPreferences("studio",0);
+        if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
+        String project="Web"+System.currentTimeMillis();
+        p.edit().putString("project",project).remove("tree").putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        background=false;
+        p.edit().putBoolean("allow/publicWeb",true).commit();
+        String task="Изучи материалы Quarterly и скачай отчёт";
+        startForegroundService(new Intent(this,Scripted.class).putExtra("task",task));
+        boolean switched=false;
+        for(int i=0;i<800;i++){
+            Thread.sleep(500);
+            if(!switched&&Engine.busy){
+                ui(()->{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));return true;});
+                switched=true;
+            }
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(switched&&!Engine.busy)break;
+        }
+        Log.i("YafTest",Engine.history());
+        if(!switched||!background||!Engine.history().contains("WEB COMPLETE"))throw new IOException("unfinished");
+        Workspace w=new Workspace(getFilesDir(),project);
+        if(!w.read("page.txt").contains("Quarterly")||w.files().size()!=2)throw new IOException("page");
+        String raw=p.getString("lastUri/"+project,"");
+        try(InputStream in=getContentResolver().openInputStream(Uri.parse(raw));ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            Workspace.copy(in,out,1000);
+            if(!BODY.equals(out.toString("UTF-8")))throw new IOException("wrong output");
+        }
+        Log.i("YafTest","PASS background web: scripted model, HTTP fixtures, follow, save, find, download, read, MediaStore verified");
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("web".equals(getIntent().getStringExtra("suite"))){webTest();return;}
                 if("chat".equals(getIntent().getStringExtra("suite"))){chatTest();return;}
                 if("diagnostics".equals(getIntent().getStringExtra("suite"))){
                     String pkg="com.android.settings",project="Reports"+System.currentTimeMillis();
@@ -283,9 +317,52 @@ public class Probe extends Activity {
             return new JSONArray().put(new JSONObject().put("type","function_call").put("namespace","studio")
                 .put("name",name).put("arguments",fields.toString()).put("call_id","fixture-"+n));
         }
+        @Override okhttp3.OkHttpClient webClient(){
+            return Transfers.client.newBuilder().addInterceptor(chain->{
+                String path=chain.request().url().encodedPath();
+                boolean text=path.equals("/report.txt");
+                String body=path.equals("/html/")?"<title>Search</title><a class='result__a' href='https://fixture.invalid/docs'>Documents</a>":
+                    path.equals("/docs")?"<title>Quarterly</title><a href='https://cdn.invalid/report.txt'>Report</a>":text?BODY:null;
+                if(body==null)throw new IOException("invalid path");
+                return new okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                    .message("test").code(200).header("Content-Type",text?"text/plain":"text/html")
+                    .body(okhttp3.ResponseBody.create(body.getBytes("UTF-8"),null)).build();
+            }).build();
+        }
+        String id(String pattern,String value)throws Exception{
+            java.util.regex.Matcher m=java.util.regex.Pattern.compile(pattern).matcher(value);
+            if(!m.find())throw new IOException("missing observation "+value);
+            return m.group(1);
+        }
+        String document;
+        JSONArray webTurn(int n,JSONArray history)throws Exception{
+            if(n==0){
+                for(int i=0;i<180&&!background;i++)Thread.sleep(500);
+                if(!background)throw new IOException("not in background");
+                return call(n,"web_search","query","Quarterly official");
+            }
+            JSONObject observation=new JSONObject(history.getJSONObject(history.length()-1).getString("output"));
+            if(!observation.optBoolean("ok"))throw new Cloud.Issue("Probe error "+observation);
+            String value=observation.getString("result");
+            switch(n){
+                case 1:return call(n,"web_follow","link",id("([a-f0-9]{8}-1)  Documents",value));
+                case 2:
+                    document=id("Страница ([a-f0-9]{8})",value);
+                    return call(n,"web_save","page",document,"path","page.txt");
+                case 3:return call(n,"web_find","page",document,"query","report.txt");
+                case 4:return call(n,"web_download","link",id("([a-f0-9]{8}-1)  Report",value));
+                case 5:return call(n,"read","path",id("(inbox/[^ ]+/report.txt)",value));
+                case 6:
+                    if(!BODY.equals(value))break;
+                    return new JSONArray().put(new JSONObject().put("type","message").put("content",
+                        new JSONArray().put(new JSONObject().put("text","WEB COMPLETE"))));
+            }
+            throw new IOException("wrong observation");
+        }
         AgentOrchestrator.Provider provider(){
             return (model,history,tools)->{
                 int n=history.length()/2;
+                if(job.request.contains("материалы Quarterly"))return webTurn(n,history);
                 if(!job.work.isEmpty()){
                     if(n==0){
                         JSONArray schema=tools.getJSONObject(0).getJSONArray("tools");

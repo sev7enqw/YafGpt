@@ -6,10 +6,14 @@ import java.util.*;
 final class ToolRegistry {
     final Engine e;
     final Workspace w;
+    WebTools web;
     final Map<String,String[]> tools=new LinkedHashMap<>();
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
+        add("web_assets","page","kind");add("web_slice","page","offset");
+        add("web_search","query");add("web_read","url");add("web_find","page","query");
+        add("web_follow","link");add("web_download","link");add("web_get","url","filter");add("web_save","page","path");
         add("share_result","label");add("share_text","label","text");add("search_app","label","query");
         add("preview_page","path","page","query");add("download","url");add("file_info","path");add("public_search","source","query");add("archive_info","path");add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("read_many","paths");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
@@ -32,7 +36,7 @@ final class ToolRegistry {
             read=grant.isReadPermission();
             write=grant.isWritePermission();
         }
-        return new JSONObject().put("androidApi",sdk).put("localDate",java.time.LocalDate.now().toString())
+        return new JSONObject().put("androidApi",sdk).put("web",e.remote?"disabled":"background HTTPS, HTML, search, links, download, text export; no JS or login").put("localDate",java.time.LocalDate.now().toString())
             .put("project","internal").put("freeMiB",w.root.toFile().getUsableSpace()>>20)
             .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
             .put("externalWriteGrant",write).put("photoPermission",photos)
@@ -43,7 +47,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -69,7 +73,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -91,6 +95,10 @@ final class ToolRegistry {
                 if(ex instanceof Cloud.Issue)throw ex;
                 throw new Cloud.Issue("Проверь дерево, путь, точность фрагмента и размер данных. Причина • "+ex.getClass().getSimpleName());
             }
+        }
+        if(name.startsWith("web_")){
+            if(web==null)web=new WebTools(e,w);
+            return web.invoke(name,arg,keys.length>1?a.getString(keys[1]):"");
         }
         if(e.remote&&name.matches("view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
         if(name.matches("view_result|share_result|share_text|search_app")){

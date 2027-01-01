@@ -78,7 +78,17 @@ final class Navigation {
         if(parts.length!=2||!parts[0].toLowerCase(Locale.ROOT).matches("скачай|загрузи|download|/download"))return "";
         return parts[1].matches("https://[^\\s]+")?"/download "+parts[1]:"";
     }
+    static String webCommand(String s){
+        String text=s.trim();
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(?iu)^(?:скачай|загрузи) (\\S{1,100}) (?:со страницы|с сайта|с) (https://\\S+)$").matcher(text);
+        if(m.matches())return "/web_get "+m.group(2)+"\n"+m.group(1);
+        m=java.util.regex.Pattern.compile("(?iu)^(?:прочитай страницу|прочитай сайт|открой в фоне) (https://\\S+)$").matcher(text);
+        return m.matches()?"/web_read "+m.group(1):"";
+    }
     static String route(String s) {
+        String web=webCommand(s);
+        if(!web.isEmpty())return web;
+        if(s.toLowerCase(Locale.ROOT).startsWith("найди в интернете "))return "/web_search "+s.substring("найди в интернете ".length()).trim();
         String download=directDownload(s);
         if(!download.isEmpty())return download;
         String lower=s.trim().toLowerCase(Locale.ROOT);

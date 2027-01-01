@@ -205,6 +205,7 @@ final class ChatSurface {
         ArrayList<Runnable> handlers=new ArrayList<>();
         actions.add("Прикрепить файлы в проект");handlers.add(attachments::pick);
         if(here()&&Engine.live!=null&&Engine.live.steeringId>0){actions.add("Уточнить текущую задачу");handlers.add(this::steer);}
+        actions.add("Интернет в фоне");handlers.add(()->WebPanel.prompt(this));
         actions.add("Скачать по ссылке");handlers.add(()->{
             EditText link=new EditText(d);link.setHint("https://…");link.setSingleLine();
             link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
@@ -340,7 +341,10 @@ final class ChatSurface {
             case "share_text":case "share_result":return "Передача приложению";
             case "archive_info":return "Содержимое архива";
             case "preview_page":return "Просмотр вложения";
-            case "download":return "Загрузка файла";
+            case "web_search":return "Поиск в интернете";
+            case "web_read":case "web_follow":case "web_find":return "Чтение сайта";
+            case "web_save":return "Сохранение текста";
+            case "web_get":case "web_download":case "download":return "Загрузка файла";
             case "file_info":return "Вложение";
             case "public_search":return "Поиск Wikimedia";
             case "open":case "view_result":return "Запуск приложения";
@@ -411,6 +415,7 @@ final class ChatSurface {
                 item.setOnClickListener(v->details(id,raw,chat));target.addView(item,F,W);continue;
             }
             bubble(query);
+            if(d.prefs.contains("webLinks/"+id))action(target,"Ссылки на странице  ›",v->WebPanel.links(this,id));
             String downloaded=d.prefs.getString("download/"+id,"");
             if(!downloaded.isEmpty())action(target,"Открыть загруженный файл  ›",v->d.viewResult(android.net.Uri.parse(downloaded),d.prefs.getString("downloadType/"+id,"*/*")));
             if(!raw.equals("ANSWER")||!r[5].isEmpty()){

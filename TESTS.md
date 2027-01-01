@@ -1,3 +1,32 @@
+# Проверки 0.16.1-dev · 24
+
+Linux x86_64, JDK 21, SDK 35. Команды из корня проекта после загрузки зависимостей. Для воспроизведения замените /tmp/grad на ./gradlew и укажите путь к org.json из inputs.
+
+```bash
+export JSON_JAR=/tmp/json.jar
+bash tests/check.sh && bash tests/loop.sh && bash tests/transfers.sh && bash tests/web.sh && python3 tests/schema.py
+bash tests/web.sh discover
+GRADLE=/tmp/grad bash build.sh
+bash /tmp/grad --offline -PagentLab assembleProbe
+```
+
+Все перечисленные проверки прошли. Сборка release подписана v3 тем же сертификатом, что 0.15. Проверены миграции SQLite, отказ при неверных ссылках и неоднозначном выборе, изоляция страниц по задаче, запрет приватных адресов, отмена передачи, повторная попытка при отсутствии вызова и обнаружение отсутствующего результата. Протокол в checks полного архива.
+
+Живые запросы на JVM через прокси среды с доверенным сертификатом для теста. Поиск DuckDuckGo дал 10 результатов. Тест discover начал с фразы rfc 9110 http semantics без входного адреса. Из результатов код теста выбрал первую найденную ссылку PDF по расширению. Получен rfc9110.pdf. Выбор в этой проверке выполняет тест без модели. Загрузчик проверил 2 858 365 байт, контрольную сумму копии, тест сверил заголовок PDF. Эти тесты используют временный каталог Linux. Скорость и доступность сайтов в мобильной сети могут отличаться.
+
+На чистом тестовом AVD API 29 x86_64, программная эмуляция, без учётных данных
+
+```bash
+adb shell dumpsys user | grep RUNNING_UNLOCKED
+adb install --no-streaming -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am force-stop local.yaf.studio.lab
+adb logcat -c
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite web
+adb logcat -d -s YafTest:I AndroidRuntime:E
+```
+
+PASS в журнале tests/api29-0.16.1-web.log, снятом через adb logcat -s YafTest:I AndroidRuntime:E. В ходе работы dumpsys activity activities показал SettingsHomepageActivity на переднем плане. Android на первом запуске эмулятора перезапустил system_server ещё до установки. После разблокировки профиля тест 0.16.1 завершён. Задание без URL, синтетические ответы модели и сайтов через interceptor. Использованы настоящие Engine, ToolRegistry, web_search, переход на другой хост, web_save, web_find, скачивание с третьего хоста, read, запись в MediaStore и проверка содержимого по URI. Подтверждений в Auto с новым разрешением не потребовалось. Не проверены живая модель с сетью на Android, Android 14+, Tecno и монтаж найденных материалов. Старые тесты ниже относятся к предыдущим версиям.
+
 # Проверки версии 0.15.0-dev · 22
 
 JDK 21, Linux x86_64, Android 35, minSdk 29. Новая зависимость OkHttp 4.12.0 с Okio 3.6.0. После загрузки Gradle-зависимостей запустите
