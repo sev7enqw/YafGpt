@@ -1,0 +1,75 @@
+package local.yaf.studio;
+import org.json.*;
+import java.util.*;
+
+public class DeliveryChecks {
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    static class Loop extends AutonomyChecks.Test {
+        Loop(String saved,Provider p){super(saved,p);}
+        JSONArray schemas()throws Exception{return new JSONArray("[{tools:[{name:outcomes},{name:routes},{name:environment}]}]");}
+        String invoke(String name,JSONObject args){
+            events.add(name);
+            if(name.equals("download"))return "Скачано и проверено • inbox/example.jpg • 42 Б";
+            if(name.equals("py"))return "exit 0 • 1 мс\n42";
+            return name;
+        }
+    }
+    static void checkFlow(String goal,String last,String arg,boolean success)throws Exception{
+        int[] turns={0};
+        Loop loop=new Loop(null,(m,h,t)->{
+            int i=turns[0]++;
+            switch(i){
+                case 0:return LoopChecks.call(i,"outcomes",new JSONObject().put("kinds",goal).toString());
+                case 1:return LoopChecks.call(i,"download","{}");
+                case 2:return LoopChecks.call(i,"app_support","{}");
+                case 3:return AutonomyChecks.answer();
+                case 4:
+                    check(h.getJSONObject(h.length()-1).getString("content").startsWith(Delivery.REVIEW));
+                    return LoopChecks.call(i,last,arg);
+                default:return AutonomyChecks.answer();
+            }
+        });
+        String answer=loop.run("collect and process");
+        check(loop.status.equals(success?"COMPLETED":"REVIEW"));
+        check(success!=answer.contains("Не подтверждено"));
+        check(turns[0]==6&&Collections.frequency(loop.events,"download")==1);
+        Delivery saved=new Delivery(new JSONArray(loop.saved));
+        check(saved.reviewed&&!saved.review(last));
+    }
+    public static void main(String[] args)throws Exception{
+        checkFlow("video|soundtrack","slideshow","{audio:'inbox/track.wav'}",true);
+        checkFlow("video|soundtrack","slideshow","{audio:''}",false);
+        checkFlow("pdf","pdf","{}",true);
+        checkFlow("archive","pack","{}",true);
+        checkFlow("video","read","{}",false);
+        checkFlow("test","py","{}",true);
+        int[] turns={0};
+        Loop noPlan=new Loop(null,(m,h,t)->turns[0]++==0?LoopChecks.call(1,"download","{}"):AutonomyChecks.answer());
+        noPlan.run("source and edit");
+        check(turns[0]==3&&noPlan.events.size()==1);
+        JSONArray history=new JSONArray(noPlan.saved);
+        history.put(new JSONObject().put("role","user").put("content","stop"));
+        check(!new Delivery(history).source);
+        EvidenceChecks.step(history,"read","test",true,"Скачано и проверено • inbox/example.jpg");
+        check(new Delivery(history).done.isEmpty());
+        EvidenceChecks.step(history,"pdf","test",false,"result.pdf");
+        check(new Delivery(history).done.isEmpty());
+        JSONArray denied=new JSONArray();
+        EvidenceChecks.step(denied,"download","",true,"Скачано и проверено • inbox/example.jpg");
+        denied.put(new JSONObject().put("type","function_call").put("name","routes").put("call_id","deny"));
+        denied.put(new JSONObject().put("type","function_call_output").put("call_id","deny")
+            .put("output",new JSONObject().put("ok",false).put("error","Result withheld by user; do not retry").toString()));
+        check(!new Delivery(denied).review("routes"));
+        for(String bad:new String[]{"","pdf|pdf","image|exe","|text"}){
+            try{Delivery.parse(bad);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        }
+        check(Delivery.duration("30",3)==30000);
+        for(int i:new int[]{0,3,13}){
+            try{Delivery.duration("2",i);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        }
+        check(Arrays.asList(Delivery.options("image/jpeg")).contains("slideshow"));
+        check(Arrays.asList(Delivery.options("text/plain")).contains("apply_program"));
+        check(Arrays.asList(Delivery.options("application/zip")).contains("unpack"));
+        System.out.println("PASS scripted delivery: download -> app query -> premature finish -> repair, PDF/ZIP/test/video, missing audio, bounded retry, resume, spoofed result and steering");
+    }
+}

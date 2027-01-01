@@ -148,6 +148,55 @@ public class Probe extends Activity {
     static volatile boolean background;
     static final String BODY="Verified document 137";
     protected void onPause(){super.onPause();background=true;}
+    void slideshowTest()throws Exception{
+        SharedPreferences p=getSharedPreferences("studio",0);
+        if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
+        String project="Slides"+System.currentTimeMillis();
+        p.edit().putString("project",project).remove("tree").putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        Workspace w=new Workspace(getFilesDir(),project);
+        for(int i=0;i<3;i++){
+            android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(320,180,android.graphics.Bitmap.Config.ARGB_8888);
+            image.eraseColor(0xff000000|(255<<(8*i)));
+            try(OutputStream out=new FileOutputStream(w.root.resolve(i+".png").toFile())){
+                if(!image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG");
+            }finally{image.recycle();}
+        }
+        // Diagnostic pulse, not a music asset.
+        int samples=48000*7;
+        java.nio.ByteBuffer wav=java.nio.ByteBuffer.allocate(44+2*samples).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        wav.putInt(0x46464952).putInt(36+2*samples).putInt(0x45564157).putInt(0x20746d66).putInt(16)
+            .putShort((short)1).putShort((short)1).putInt(48000).putInt(96000).putShort((short)2)
+            .putShort((short)16).putInt(0x61746164).putInt(2*samples);
+        for(int i=0;i<samples;i++)wav.putShort((short)(i%4800==0?4000:0));
+        java.nio.file.Files.write(w.root.resolve("pulse.wav"),wav.array());
+        background=false;
+        startForegroundService(new Intent(this,Scripted.class).putExtra("task","Проверка слайдов и дорожки"));
+        boolean switched=false;
+        for(int i=0;i<360;i++){
+            Thread.sleep(500);
+            if(!switched&&Engine.busy){
+                ui(()->{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));return true;});
+                switched=true;
+            }
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(switched&&!Engine.busy&&Engine.history().contains("SLIDES COMPLETE"))break;
+        }
+        File[] files=new File(new File(getFilesDir(),"exports"),project).listFiles((dir,n)->n.endsWith(".mp4"));
+        if(!switched||!Engine.history().contains("SLIDES COMPLETE")||files==null||files.length!=1)throw new IOException("export");
+        Media.verify(files[0].getPath(),6000000L,true);
+        android.media.MediaMetadataRetriever video=new android.media.MediaMetadataRetriever();
+        try{
+            video.setDataSource(files[0].getPath());
+            for(int i=0;i<3;i++){
+                android.graphics.Bitmap frame=video.getFrameAtTime((2*i+1)*1000000L,android.media.MediaMetadataRetriever.OPTION_CLOSEST);
+                if(frame==null)throw new IOException("frame");
+                int rgb=frame.getPixel(frame.getWidth()/2,frame.getHeight()/2);
+                frame.recycle();
+                if(((rgb>>(8*i))&255)<180)throw new IOException("order "+i);
+            }
+        }finally{video.release();}
+        Log.i("YafTest","PASS background slideshow: repair, one MP4, 6 seconds, audio, three ordered frames");
+    }
     void agentTest()throws Exception{
         SharedPreferences p=getSharedPreferences("studio",0);
         if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
@@ -212,6 +261,7 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("slides".equals(getIntent().getStringExtra("suite"))){slideshowTest();return;}
                 if("python".equals(getIntent().getStringExtra("suite"))){
                     LocalProgram.Result total=Sandbox.execute(this,"print(sum([n*n for n in range(10)]))",true);
                     if(total.code!=0||!total.text.trim().equals("285"))throw new IOException(total.report());
@@ -429,9 +479,29 @@ public class Probe extends Activity {
         }
         AgentOrchestrator.Provider provider(){
             return (model,history,tools)->{
+                if(job.request.contains("Проверка слайдов")){
+                    int step=agentStep++;
+                    if(step==0){
+                        for(int i=0;i<100&&!background;i++)Thread.sleep(300);
+                        if(!background)throw new IOException("not in background");
+                        return call(step,"outcomes","kinds","video|soundtrack");
+                    }
+                    if(step==1)return call(step,"routes","paths","0.png|1.png|2.png|pulse.wav");
+                    if(step==2)return new JSONArray("[{type:message,content:[{text:'intermediate'}]}]");
+                    if(step==3){
+                        if(!history.getJSONObject(history.length()-1).optString("content").startsWith(Delivery.REVIEW))throw new IOException("review");
+                        return call(step,"slideshow","paths","0.png|1.png|2.png","seconds","6","audio","pulse.wav","title","");
+                    }
+                    if(!new Delivery(history).missing().isEmpty())throw new IOException("missing video or audio");
+                    return new JSONArray("[{type:message,content:[{text:'SLIDES COMPLETE'}]}]");
+                }
                 if(job.request.contains("обоих CSV"))return agentTurn(history,tools);
                 int n=history.length()/2;
-                if(job.request.contains("материалы Quarterly"))return webTurn(n,history);
+                if(job.request.contains("материалы Quarterly")){
+                    if(history.getJSONObject(history.length()-1).optString("content").startsWith(Delivery.REVIEW))
+                        return new JSONArray("[{type:message,content:[{text:'WEB COMPLETE'}]}]");
+                    return webTurn(n,history);
+                }
                 if(!job.work.isEmpty()){
                     if(n==0){
                         JSONArray schema=tools.getJSONObject(0).getJSONArray("tools");

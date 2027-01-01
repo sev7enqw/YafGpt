@@ -59,6 +59,56 @@ final class Movie {
             items.add(new EditedMediaItem.Builder(item).setEffects(new Effects(Collections.emptyList(),effects)).build());
         }
         Composition composition=new Composition.Builder(new EditedMediaItemSequence.Builder(items).build()).build();
+        return export(e,composition,30000000L,audio?Boolean.TRUE:null);
+    }
+    static String slideshow(Engine e,Workspace w,String paths,String seconds,String audio,String title)throws Exception{
+        String[] names=paths.split("[|]",-1);
+        int duration;
+        try{duration=Delivery.duration(seconds,names.length);}
+        catch(IllegalArgumentException ex){throw new Cloud.Issue("Нужно 1–12 изображений и 2–60 секунд, минимум секунда на фото.");}
+        if(title.length()>64)throw new Cloud.Issue("Заголовок до 64 символов.");
+        List<EditedMediaItem> frames=new ArrayList<>();
+        int width=1280,height=720;
+        for(int i=0;i<names.length;i++){
+            e.guard();
+            File file=Inbox.file(w,names[i]);
+            android.graphics.BitmapFactory.Options info=new android.graphics.BitmapFactory.Options();
+            info.inJustDecodeBounds=true;
+            android.graphics.BitmapFactory.decodeFile(file.getPath(),info);
+            if(info.outWidth<1||info.outHeight<1||(long)info.outWidth*info.outHeight>24000000L||
+                info.outMimeType==null||!info.outMimeType.matches("image/(jpeg|png|webp)"))
+                throw new Cloud.Issue("Нужны JPEG, PNG или WebP до 24 Мп. Проверь файл "+(i+1));
+            if(i==0&&info.outHeight>info.outWidth){width=720;height=1280;}
+            int ms=duration*(i+1)/names.length-duration*i/names.length;
+            MediaItem image=new MediaItem.Builder().setUri(Uri.fromFile(file)).setMimeType(info.outMimeType)
+                .setImageDurationMs(ms).build();
+            List<Effect> effects=new ArrayList<>();
+            effects.add(Presentation.createForWidthAndHeight(width,height,Presentation.LAYOUT_SCALE_TO_FIT));
+            if(i==0&&!title.isEmpty())effects.add(new OverlayEffect(Collections.singletonList(label(title,.68f))));
+            frames.add(new EditedMediaItem.Builder(image).setDurationUs(ms*1000L).setFrameRate(30)
+                .setEffects(new Effects(Collections.emptyList(),effects)).build());
+        }
+        List<EditedMediaItemSequence> layers=new ArrayList<>();
+        layers.add(new EditedMediaItemSequence.Builder(frames).build());
+        if(!audio.isEmpty()){
+            File track=Inbox.file(w,audio);
+            MediaMetadataRetriever r=new MediaMetadataRetriever();
+            try{
+                r.setDataSource(track.getPath());
+                if(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)==null||
+                    Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION))<duration)
+                    throw new Cloud.Issue("Для этого ролика нужна аудиодорожка минимум "+seconds+" с.");
+            }catch(RuntimeException invalid){throw new Cloud.Issue("Не удалось прочитать аудиодорожку.");}
+            finally{r.release();}
+            MediaItem source=new MediaItem.Builder().setUri(Uri.fromFile(track)).setClippingConfiguration(
+                new MediaItem.ClippingConfiguration.Builder().setEndPositionMs(duration).build()).build();
+            EditedMediaItem sound=new EditedMediaItem.Builder(source).setRemoveVideo(true).build();
+            layers.add(new EditedMediaItemSequence.Builder(Collections.singletonList(sound)).build());
+        }
+        e.record("Media3 • "+frames.size()+" фото • "+seconds+" с • "+(audio.isEmpty()?"без звука":"внешняя дорожка"));
+        return export(e,new Composition.Builder(layers).build(),duration*1000L,Boolean.valueOf(!audio.isEmpty()));
+    }
+    private static String export(Engine e,Composition composition,long expected,Boolean sound)throws Exception{
         File file=File.createTempFile("movie-",".mp4",e.getCacheDir());
         HandlerThread thread=new HandlerThread("StudioTransformer");
         thread.start();
@@ -96,7 +146,8 @@ final class Movie {
             }
             e.guard();
             e.state("Проверяю видео");
-            Media.verify(file.getPath(),30000000L,audio?Boolean.TRUE:null);
+            Media.verify(file.getPath(),expected,sound);
+            if(Boolean.TRUE.equals(sound))Media.verifyAudio(file.getPath(),expected);
             e.record("MP4 проверен • "+file.length()+" Б • монтаж "+(SystemClock.elapsedRealtime()-start)/1000+" с");
             e.state("Сохраняю видео");
             return Artifacts.publish(e,"mp4","video/mp4",out->{

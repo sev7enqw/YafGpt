@@ -6,7 +6,7 @@ import org.json.*;
 public class AutoChecks {
     static void check(boolean test){if(!test)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
-        for(String name:"js run transform patch write pack photos inspect".split(" ")){
+        for(String name:"js run transform patch write pack photos inspect app_routes slideshow".split(" ")){
             check(AutoPolicy.local(2,false,name));
             check(!AutoPolicy.local(2,true,name));
             check(!AutoPolicy.local(1,false,name));
@@ -14,7 +14,7 @@ public class AutoChecks {
         }
         for(String name:"undo scene share_text share_result search_app view_result unknown".split(" "))
             check(!AutoPolicy.local(2,false,name));
-        for(String name:"photos apps inspect archive_info movie list find ask app_support unknown".split(" "))
+        for(String name:"photos apps inspect archive_info movie list find ask app_support app_routes unknown".split(" "))
             check(!AutoPolicy.share(2,false,true,name));
         check(AutoPolicy.share(2,false,true,"read"));
         check(!AutoPolicy.share(2,true,true,"read"));

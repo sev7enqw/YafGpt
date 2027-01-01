@@ -20,7 +20,7 @@ if [ ! -f "$jar" ];then
     curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20250107/json-20250107.jar -o "$jar"
 fi
 echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | sha256sum -c -
-javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{AgentOrchestrator,TaskSpace}.java tests/TaskSpaceChecks.java
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{AgentOrchestrator,Delivery,TaskSpace}.java tests/TaskSpaceChecks.java
 timeout 45 java -cp "$jar:$d" local.yaf.studio.TaskSpaceChecks "$d"
 unzip -t out/task-space.zip
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{ArchiveInfo,YafKernel,YafTools}.java tests/KernelChecks.java

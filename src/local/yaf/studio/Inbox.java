@@ -43,7 +43,8 @@ final class Inbox {
                 }
             },url->{e.broker.scope();if(!redirects||e.prefs.getInt("policy",1)!=2||!e.prefs.getBoolean("allow/publicWeb",false))e.broker.approve("Перейти на другой сайт?",url,true,true);else e.record("Переход • "+Transfers.parse(url).host());});
             File f=file(w,path);
-            String result="Скачано и проверено • "+path+" • "+f.length()+" Б";
+            String result="Скачано и проверено • "+path+" • "+f.length()+" Б"+
+                "\nПуть для следующих шагов • "+path+" • "+mime(f)+" • "+String.join(", ",Delivery.options(mime(f)));
             e.record(result);
             e.guard();
             try{
@@ -77,6 +78,29 @@ final class Inbox {
             Environment.DIRECTORY_DOWNLOADS+"/YafGpt",Transfers.clean(f.getName()),mime(f),f,hash.digest());
         Artifacts.remember(e,uri,mime(f));
         return "Сохранено и проверено • Download/YafGpt • "+path+" • "+f.length()+" Б";
+    }
+    static String routes(Engine e,Workspace w,String raw)throws Exception{
+        String[] paths=raw.split("[|]",-1);
+        if(paths.length>12)throw new Cloud.Issue("Максимум 12 файлов.");
+        org.json.JSONArray rows=new org.json.JSONArray();
+        for(String path:paths){
+            e.guard();
+            File f=file(w,path);
+            String type=mime(f);
+            if(type.equals("application/octet-stream")){
+                try(InputStream in=new BufferedInputStream(new FileInputStream(f))){
+                    String detected=java.net.URLConnection.guessContentTypeFromStream(in);
+                    if(detected!=null)type=detected;
+                }
+            }
+            org.json.JSONArray local=new org.json.JSONArray();
+            for(String op:Delivery.options(type)){
+                if(e.prefs.getInt("policy",1)!=0||!ToolRegistry.mutates(op))local.put(op);
+            }
+            rows.put(new org.json.JSONObject().put("path",path).put("bytes",f.length()).put("mimeHint",type)
+                .put("localCandidates",local).put("discoverUI","handlers("+type+")"));
+        }
+        return new org.json.JSONObject().put("files",rows).put("status","Candidates only. Validate inputs before use. UI handlers do not imply background control.").toString();
     }
     static String local(Engine e,Workspace w,String tool,String path,String second,String third)throws Exception{
         if(tool.equals("movie")){

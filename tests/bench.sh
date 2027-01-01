@@ -12,7 +12,7 @@ for mode in single batch;do
             git show 77b4b6a9a18e1dcc679b8223d77273a99204fccb:"$src" > "$d/$mode/$f.java"
         else cp "$src" "$d/$mode/";fi
     done
-    if [ "$mode" = batch ];then cp src/local/yaf/studio/Versions.java "$d/$mode/";fi
+    if [ "$mode" = batch ];then cp src/local/yaf/studio/{Versions,Delivery}.java "$d/$mode/";fi
     javac -encoding UTF-8 -cp "$jar" -d "$d/$mode" "$d/$mode/"*.java tests/ReadBench.java
     java -cp "$jar:$d/$mode" local.yaf.studio.ReadBench "$d/$mode" "$mode"
 done

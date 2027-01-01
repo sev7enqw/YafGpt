@@ -97,6 +97,23 @@ final class Media {
     }
 
     static void verify(String path,long expected)throws Exception{verify(path,expected,Boolean.FALSE);}
+    static void verifyAudio(String path,long expected)throws Exception{
+        MediaExtractor extractor=new MediaExtractor();
+        try{
+            extractor.setDataSource(path);
+            for(int i=0;i<extractor.getTrackCount();i++){
+                MediaFormat track=extractor.getTrackFormat(i);
+                String mime=track.getString(MediaFormat.KEY_MIME);
+                if(mime==null||!mime.startsWith("audio/"))continue;
+                extractor.selectTrack(i);
+                if(extractor.getSampleSize()<=0||Math.abs(extractor.getSampleTime())>250000)break;
+                extractor.seekTo(Math.max(0,expected-150000),MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                if(extractor.getSampleSize()>0&&Math.abs(extractor.getSampleTime()-expected)<400000)return;
+                break;
+            }
+            throw new Cloud.Issue("Аудиодорожка не покрывает ролик. Публикация остановлена.");
+        }finally{extractor.release();}
+    }
     static void verify(String path,long expected,Boolean audio)throws Exception{
         MediaMetadataRetriever r=new MediaMetadataRetriever();
         try{
