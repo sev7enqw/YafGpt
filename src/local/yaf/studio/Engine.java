@@ -45,6 +45,7 @@ public class Engine extends Service {
  final Handler handler=new Handler(Looper.getMainLooper());
  Runnable idleStop;
 
+ boolean restored;
  int lastStart;
  synchronized void finishTask(){
     active=null;
@@ -85,7 +86,11 @@ public class Engine extends Service {
     prefs=getSharedPreferences("studio",0);
     store=TaskStore.get(this);
     intake.execute(()->{
-        try{if(!off&&live==this)store.recover();}
+        try{
+            synchronized(Engine.this){
+                if(!off&&live==this)restored=store.recover(prefs);
+            }
+        }
         catch(android.database.SQLException ex){
             log("Не удалось открыть журнал задач.");
             synchronized(this){off=true;stopSelf();}
@@ -144,12 +149,20 @@ public class Engine extends Service {
         pump();
     }
  }else if(s!=null)ack(i,start(s,false,thread)?1:0);
+ if(restored){restored=false;pump();}
  if(!busy&&poll==null&&accepting==0)stopSelfResult(id);
  }
  synchronized void shutdown(){off=true;if(store!=null)store.recover();handler.removeCallbacksAndMessages(null);nm.cancel(13);if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();Cloud.bot="";pair="";stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  public void onTimeout(int id,int type){shutdown();}
  public void onDestroy(){off=true;intake.shutdown();if(active!=null)active.interrupt();if(poll!=null)poll.interrupt();if(live==this){live=null;busy=false;question="";pair="";Cloud.bot="";if(off&&permission)nm.cancel(13);permission=false;draft="";stage="Готов к работе";}super.onDestroy();}
- void guard()throws InterruptedException{if(off||Thread.currentThread().isInterrupted()||live!=this)throw new InterruptedException();}
+ void guard()throws InterruptedException{
+    if(off||Thread.currentThread().isInterrupted()||live!=this)throw new InterruptedException();
+    TaskStore.Job j=job;
+    if(j!=null&&j.budget!=null&&(!j.model.equals(selected(prefs))||
+        !j.project.equals(prefs.getString("project","Studio"))||!j.scope.equals(prefs.getString("tree",""))||
+        !j.budget.valid(TaskStore.permit(prefs),System.currentTimeMillis(),SystemClock.elapsedRealtime())))
+        throw new InterruptedException("Agent grant expired");
+ }
  volatile String steps="";
  void record(String s){if(!off&&live==this){log(s);TaskStore.Job current=job;
  if(current!=null&&Thread.currentThread()==active){
@@ -169,7 +182,7 @@ public class Engine extends Service {
  return a;
  }
  volatile boolean requestOpen; boolean remote;
- volatile String currentPlan="";
+ volatile String currentPlan="",checklistStatus="";
  volatile long steeringId;
  String modelOutcome;
  AgentOrchestrator.Provider provider(){return (m,h,t)->Cloud.turn(prefs,m,h,t);}
@@ -214,13 +227,26 @@ public class Engine extends Service {
     try{
     String answer=new AgentOrchestrator(job.model,job.checkpoint,(m,h,t)->{
         if(scoped)checkTaskGrant();
+        AgentBudget budget=job.budget;
+        if(budget!=null){
+            guard();
+            if(!store.reserve(job))throw new Cloud.Issue("Лимит ходов автономной задачи. Продолжи вручную.");
+            state("Агент • запрос "+budget.used+" из "+AgentBudget.REQUESTS);
+        }
         JSONArray response=backend.turn(m,h,t);
+        if(budget!=null)store.disarm(job.id);
         if(scoped)checkTaskGrant();
         return response;
     }){
         boolean privateTask(){return scoped;}
-        int retryBudget(){return remote?0:3;}
-        int turnLimit(){return scoped?TaskSpace.TURNS:super.turnLimit();}
+        int retryBudget(){return remote?0:job.budget!=null?AgentBudget.RETRIES:3;}
+        void retryDelay(int attempt)throws InterruptedException{
+            if(job.budget==null){super.retryDelay(attempt);return;}
+            long delay=AgentBudget.delay(attempt);
+            state("Жду связь • повтор через "+((delay+999)/1000)+" с");
+            Thread.sleep(delay);
+        }
+        int turnLimit(){return scoped?TaskSpace.TURNS:job.budget!=null?AgentBudget.REQUESTS:super.turnLimit();}
         void outcome(String status){modelOutcome=status;}
         boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
             synchronized(Engine.this){
@@ -232,6 +258,12 @@ public class Engine extends Service {
         }
         JSONArray schemas()throws Exception{return tools.schemas();}
         String receiptId(){return receipt;}
+        String projectDigest(String target)throws InterruptedException{
+            if(job.budget==null||remote||scoped)return null;
+            guard();
+            try{return AgentChecklist.fingerprint(tools.w,target);}
+            catch(java.io.IOException invalid){guard();return null;}
+        }
         boolean verifyReceipt(String id,String name)throws InterruptedException{
             return new ArtifactLedger(getNoBackupFilesDir(),job.id).verify(id,name,
                 source->getContentResolver().openInputStream(android.net.Uri.parse(source)),this::guard);
@@ -245,12 +277,20 @@ public class Engine extends Service {
         void record(String msg){Engine.this.record(msg);}
         void plan(String text){currentPlan=text;message("План\n"+text);}
         void state(String msg){Engine.this.state(msg);}
-        void save(String data){store.checkpoint(job.id,data);}
+        void save(String data){
+            synchronized(Engine.this){
+                if(off||live!=Engine.this)return;
+                if(job.budget!=null)store.savedBatch(job.id,data);
+                else store.checkpoint(job.id,data);
+            }
+        }
+        void progress(String text){checklistStatus=text;}
+        boolean trackProgress(){return job.budget!=null;}
         boolean share(String name,String value)throws Exception{
             // The observation is saved locally first. The next provider turn checks consent again.
             if(scoped)return TaskSpace.allows(name);
             broker.scope();
-            boolean projectOnly=tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
+            boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
             if(AutoPolicy.share(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),projectOnly?"tree":name))return true;
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
@@ -340,9 +380,10 @@ public class Engine extends Service {
  void perform(){
     TaskStore.Job j=job;
     String result,status="COMPLETED";
-    steps="";currentPlan="";modelOutcome=null;
+    steps="";currentPlan="";checklistStatus="";modelOutcome=null;
     try{
         guard();
+        if(j.budget!=null)record("Автономный режим • запросов уже использовано "+j.budget.used+" • восстановлений "+j.budget.restarts);
         message((remote?"Telegram":"Вы")+"   ·   #"+j.id+"\n"+j.request.substring(0,Math.min(500,j.request.length())));
         record("#"+j.id+(remote?" Telegram › ":" › ")+j.request.substring(0,Math.min(500,j.request.length())));
         result=process(j.request);
@@ -352,10 +393,10 @@ public class Engine extends Service {
         else if(result.startsWith("exit ")&&!result.startsWith("exit 0 "))status="FAILED";
     }catch(AgentOrchestrator.Failure ex){
         result=ex.getMessage();status=result.contains("429")||result.contains("Лимит ходов")||result.startsWith("Лимит модели")?"LIMIT":"FAILED";
-    }catch(InterruptedException ex){result=(!j.work.isEmpty()&&deadline<=SystemClock.elapsedRealtime())?"Истёк доступ. Продолжи задачу из истории.":"Остановлено";status="PAUSED";}
+    }catch(InterruptedException ex){result=j.budget!=null?"Автономная работа остановлена. Проверь доступ и время в журнале.":(!j.work.isEmpty()&&deadline<=SystemClock.elapsedRealtime())?"Истёк доступ. Продолжи задачу из истории.":"Остановлено";status="PAUSED";}
     catch(ResponsesStream.InterruptedStream ex){
         result="Поток модели оборвался до завершения. Продолжи задачу из истории.";status="PAUSED";
-    }catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.ConnectException ex){
+    }catch(java.net.SocketTimeoutException|java.net.UnknownHostException|java.net.SocketException|java.io.EOFException ex){
         result="Нет связи. Продолжи задачу из истории.";status="NETWORK";
     }catch(IllegalArgumentException ex){result="Проверь параметры через /help.";status="FAILED";}
     catch(Exception ex){result="Ошибка • "+ex.getClass().getSimpleName();status="FAILED";}

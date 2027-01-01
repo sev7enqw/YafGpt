@@ -115,7 +115,7 @@ final class ChatSurface {
         activity=label("",14,MUTED);pad(activity,21,9);main.addView(activity,F,W);
         activity.setBackground(d.touch(0));activity.setOnClickListener(v->{
             Engine e=Engine.live;
-            if(here()&&e!=null)expand("Ход работы",e.steps+"\n"+Engine.stage+(e.currentPlan.length()>1200?"\n"+e.currentPlan:""));
+            if(here()&&e!=null)expand("Ход работы",e.steps+"\n"+Engine.stage+"\n"+e.checklistStatus+(!e.currentPlan.isEmpty()?"\n"+e.currentPlan:""));
             else d.select(2);
         });
         composer=d.panel(false);pad(composer,7,6);
@@ -220,6 +220,7 @@ final class ChatSurface {
         actions.add("Результат задачи");handlers.add(d::openArtifact);
         actions.add("Приложения");handlers.add(d::appChooser);
         actions.add("Консоль");handlers.add(()->d.select(3));
+        actions.add("Автопродолжение · "+(TaskStore.permit(d.prefs).isEmpty()?"выкл":"вкл"));handlers.add(d::agentMode);
         actions.add("Задача на отдельных копиях");handlers.add(d::autonomous);
         if(!d.prefs.contains("oauth")){actions.add("Войти в ChatGPT");handlers.add(d::login);}
         sheet("Инструменты",actions.toArray(new String[0]),i->handlers.get(i).run());
@@ -231,6 +232,7 @@ final class ChatSurface {
     void sendState(){
         int mode=d.prefs.getInt("policy",1);
         String level=mode==2?(d.prefs.getBoolean("allow/projectContext",false)?"● Auto":"Auto"):(mode==1?"Спросить":"Чтение");
+        if(!TaskStore.permit(d.prefs).isEmpty())level="● Агент";
         if(!level.contentEquals(access.getText())){
             access.setText(level);access.setTextColor(mode==2?0xffb5d6ff:MUTED);
             access.setContentDescription(d.rules[mode]+(level.startsWith("●")?" с контекстом":""));
@@ -446,6 +448,7 @@ final class ChatSurface {
         Engine e=Engine.live;
         boolean active=here();
         String plan=active&&e!=null?e.currentPlan:"";
+        if(active&&e!=null&&!e.checklistStatus.isEmpty())plan=e.checklistStatus+"\n"+plan;
         activity.setVisibility(Engine.busy&&d.current==0&&Engine.question.isEmpty()?View.VISIBLE:View.GONE);
         activity.setMaxLines(3);activity.setEllipsize(TextUtils.TruncateAt.END);
         activity.setText((active?"Ход работы  ·  ":"В фоне · ")+Engine.stage+"   ›"+(plan.isEmpty()?"":"\n"+plan));

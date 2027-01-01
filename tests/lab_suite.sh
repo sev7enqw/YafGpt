@@ -31,6 +31,7 @@ run(){
     echo "Timeout: $suite" >&2
     return 1
 }
+run agent 'PASS agent SQLite resume and replay protection'
 run wasm 'PASS isolated WAMR 1024, x86-64 echo, stream'
 run curve 'PASS curve PNG'
 run python 'PASS isolated MicroPython'

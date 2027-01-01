@@ -289,12 +289,38 @@ public class Probe extends Activity {
         }
         Log.i("YafTest","PASS background web: scripted model, HTTP fixtures, follow, save, find, download, read, MediaStore verified");
     }
+    void recoveryTest()throws Exception{
+        if(Engine.live!=null||getSharedPreferences("studio",0).contains("oauth"))throw new IOException("Fresh offline lab required");
+        TaskStore db=TaskStore.get(this);
+        SharedPreferences p=getSharedPreferences("fixture",0);
+        p.edit().clear().putInt("policy",2).putBoolean("allow/projectContext",true)
+            .putString("allow/agentRun","lab").putString("oauth","fixture").commit();
+        String thread=java.util.UUID.randomUUID().toString();
+        long id=db.add("test automatic recovery","",p,"",thread);
+        TaskStore.Job j=db.next();
+        if(j.id!=id||!db.reserve(j))throw new IOException("reserve");
+        db.disarm(id);
+        db.savedBatch(id,j.checkpoint);
+        if(!db.recover(p))throw new IOException("resume");
+        j=db.next();
+        if(j.id!=id||j.budget.used!=1||j.budget.restarts!=1||!db.reserve(j))
+            throw new IOException("lost counters");
+        db.disarm(id);
+        db.begin(id,"ambiguous write");
+        if(db.recover(p)||db.next()!=null||db.resume(id,p))throw new IOException("replay");
+        db.add("waiting","",p,"",thread);
+        j=db.next();
+        db.status(j.id,"WAITING","");
+        if(db.recover(p)||db.next()!=null)throw new IOException("waiting");
+        Log.i("YafTest","PASS agent SQLite resume and replay protection");
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("agent".equals(getIntent().getStringExtra("suite"))){recoveryTest();return;}
                 if("wasm".equals(getIntent().getStringExtra("suite"))){
                     byte[] module=android.util.Base64.decode("AGFzbQEAAAABBQFgAAF/AwIBAAcHAQNydW4AAAoJAQcAQQZBB2wL",android.util.Base64.DEFAULT);
                     LocalProgram.Result report=Sandbox.executeBytes(this,module,4);

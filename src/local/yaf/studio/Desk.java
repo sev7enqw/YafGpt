@@ -16,7 +16,7 @@ public class Desk extends Activity {
  static final int BG=0xff141414,CARD=0xff262626,LIGHT=0xfff3f3f3,MUTED=0xffa2a2a2,ACC=0xffeeeeee;
  SharedPreferences prefs;LinearLayout body,askBox;ScrollView scroll;
  ChatSurface chat;
- TextView console,code;Button model,policy,folder,login;EditText input;
+ TextView console,code;Button model,policy,folder,login,autopilot;EditText input;
  LinearLayout cards;
  LinearLayout[] pages=new LinearLayout[5];
 
@@ -243,6 +243,7 @@ public class Desk extends Activity {
  LinearLayout shell=body;
  body=pages[0];
  policy=button(pages[4],"",v->policy());
+ autopilot=button(pages[4],"",v->agentMode());
  folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
  askBox=panel(false);askBox.setBackground(fill(CARD));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
  askBox.setVisibility(View.GONE);
@@ -347,6 +348,28 @@ public class Desk extends Activity {
  void autoMode(boolean share){
     if(locked())return;
     resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/publicWeb",share).putBoolean("allow/projectContext",share).apply();
+ }
+ void agentMode(){
+    if(!TaskStore.permit(prefs).isEmpty()){
+        prefs.edit().remove("allow/agentRun").apply();
+        stop();
+        toast("Автопродолжение выключено");
+        return;
+    }
+    if(locked())return;
+    if(!prefs.contains("oauth")){login();return;}
+    if(prefs.getInt("policy",1)!=2||!prefs.getBoolean("allow/projectContext",false)){
+        toast("Сначала выбери Auto → С контекстом для доверенного проекта.");
+        policy();return;
+    }
+    String project=prefs.getString("project","Studio");
+    new AlertDialog.Builder(this).setTitle("Автопродолжение • "+project)
+        .setMessage("Для новых текстовых задач в этом проекте. Агент сможет повторять запросы при обрыве связи и продолжить при следующем открытии Studio после остановки процесса. До 48 запросов к модели за 30 минут на задачу, включая повторы. Расходуется лимит аккаунта. До трёх автоматических восстановлений.\n\nЗапись с неизвестным результатом и ожидание разрешения требуют проверки. Кнопка Стоп отменяет текущее продолжение. Отключение режима остановит службу и очередь.")
+        .setNegativeButton("Отмена",null).setPositiveButton("Включить",(d,i)->{
+            if(!locked()&&project.equals(prefs.getString("project","Studio"))&&prefs.getInt("policy",1)==2&&
+                prefs.getBoolean("allow/projectContext",false)&&prefs.contains("oauth"))
+                prefs.edit().putString("allow/agentRun",UUID.randomUUID().toString()).apply();
+        }).show();
  }
  void policy(){if(locked())return;
  chat.sheet("Доступ к проекту",rules,i->{
@@ -545,6 +568,7 @@ public class Desk extends Activity {
  chat.tick();
  projectLabel.setText("Проект • "+prefs.getString("project","Studio"));
  model.setText(ModelSheet.caption(Engine.selected(prefs)));
+ autopilot.setText("Автопродолжение · "+(TaskStore.permit(prefs).isEmpty()?"выкл":"вкл"));
  policy.setText(rules[prefs.getInt("policy",1)]+(prefs.getBoolean("allow/projectContext",false)?" · контекст включён":""));
  String path=prefs.getString("tree","");
  folder.setText(path.isEmpty()?"＋ Подключить внешнюю папку":"Папка  ·  "+Uri.parse(path).getLastPathSegment());
@@ -560,7 +584,20 @@ public class Desk extends Activity {
  if(!shown.equals(Engine.question)||(Engine.live!=null&&shownId!=Engine.live.approval))renderAsk();
  h.postDelayed(this,350);
  }};
- protected void onResume(){super.onResume();visible=this;shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
+ void recoverWhenVisible(){
+    if(Engine.live!=null)return;
+    new Thread(()->{
+        try{
+            if(!TaskStore.get(this).unfinished())return;
+            runOnUiThread(()->{
+                if(visible!=this||isFinishing()||isDestroyed()||Engine.live!=null)return;
+                try{startForegroundService(new Intent(this,Engine.class).setAction("restore"));}
+                catch(IllegalStateException ex){toast("Открой Studio для продолжения задач.");}
+            });
+        }catch(android.database.SQLException ignored){runOnUiThread(()->toast("Журнал задач недоступен"));}
+    },"studio-recover").start();
+ }
+ protected void onResume(){super.onResume();visible=this;recoverWhenVisible();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
  protected void onPause(){
     chat.saveDraft();
     if(visible==this)visible=null;

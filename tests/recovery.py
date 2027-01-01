@@ -35,3 +35,34 @@ for project in ("A","B","A"):
     db.execute(sql("INSERT OR REPLACE"),(project,"docs/data.txt",4,1,"text/plain"))
 assert db.execute("select count(*) from entry").fetchone()==(2,)
 print("PASS index schema and project-scoped upsert")
+
+src=Path("src/local/yaf/studio/TaskStore.java").read_text()
+db=sqlite3.connect(":memory:")
+db.execute(sql("CREATE TABLE task"))
+db.execute(sql("CREATE TABLE agent_run"))
+candidate=re.search(r'CANDIDATES="([^"]+)"',src).group(1)
+reserve=re.search(r'compileStatement\("(UPDATE agent_run SET used=[^"]+)"',src).group(1)
+for i in range(1,13):
+    db.execute("INSERT INTO task(id,state,project,scope,model,source,request,checkpoint,modelchat) VALUES(?, 'RUNNING','P','root','M','','goal','[]',1)",(i,))
+    db.execute(sql('INSERT INTO agent_run'),(i,'token',1000,10))
+for i,condition in enumerate(["pending='write'","state='WAITING'","source='remote'","work='copies'","scope='changed'","model='different'","modelchat=0","checkpoint=NULL","project='other'"],2):
+    db.execute("UPDATE task SET "+condition+" WHERE id=?",(i,))
+db.execute(sql("UPDATE agent_run SET ready=0"),(11,))
+db.execute("UPDATE task SET state='QUEUED' WHERE id=12")
+def candidates():
+    return sorted(r[0] for r in db.execute(candidate,("P","root","M")))
+assert candidates()==[1,12]
+assert db.execute(reserve,(2,0,48)).rowcount==0
+for i in range(48):
+    assert db.execute(reserve,(1,i,48)).rowcount==1
+    assert db.execute(reserve,(1,i,48)).rowcount==0
+assert db.execute(reserve,(1,48,48)).rowcount==0
+db.execute(sql("UPDATE task SET state=CASE WHEN pending"))
+db.execute(sql("UPDATE task SET state='QUEUED'"),(12,))
+db.execute(sql("UPDATE agent_run SET restarts"),(12,))
+db.execute(sql("DELETE FROM agent_run WHERE task NOT IN"))
+assert candidates()==[12]
+assert db.execute("SELECT task,restarts FROM agent_run").fetchall()==[(12,1)]
+assert db.execute("SELECT state FROM task WHERE id=2").fetchone()==("REVIEW",)
+assert db.execute("SELECT state FROM task WHERE id=3").fetchone()==("PAUSED",)
+print("PASS SQLite auto-resume: only matching project/model/scope, 48 atomic reservations, no pending writes, questions or remote jobs")

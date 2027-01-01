@@ -11,12 +11,17 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,4);}
+    private TaskStore(Context c){super(c,"tasks.db",null,5);}
+    private static void createGrants(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE agent_run(task INTEGER PRIMARY KEY, permit TEXT NOT NULL, wall INTEGER NOT NULL, elapsed INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, restarts INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 1)");
+    }
     public void onCreate(SQLiteDatabase db){
+        createGrants(db);
         db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
     public void onUpgrade(SQLiteDatabase db,int old,int next){
+        if(old<5)createGrants(db);
         if(old==1)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
         if(old<3)db.execSQL("ALTER TABLE task ADD COLUMN work TEXT NOT NULL DEFAULT ''");
         if(old<4){
@@ -50,12 +55,60 @@ final class TaskStore extends SQLiteOpenHelper {
             return true;
         }finally{db.endTransaction();}
     }
-    void recover(){
-        getWritableDatabase().execSQL("UPDATE task SET state=CASE WHEN pending IS NULL THEN 'PAUSED' ELSE 'REVIEW' END WHERE state IN ('RUNNING','WAITING','QUEUED')");
-        changes.incrementAndGet();
+    static String permit(SharedPreferences p){
+        return p!=null&&p.contains("oauth")&&p.getInt("policy",1)==2&&p.getBoolean("allow/projectContext",false)
+            ?p.getString("allow/agentRun",""):"";
+    }
+    private static final String CANDIDATES="SELECT t.id,a.permit,a.wall,a.elapsed,a.used,a.restarts FROM task t JOIN agent_run a ON t.id=a.task WHERE t.state IN ('RUNNING','QUEUED') AND t.pending IS NULL AND t.source='' AND t.work='' AND t.checkpoint IS NOT NULL AND t.modelchat=1 AND a.ready=1 AND t.project=? AND t.scope=? AND t.model=?";
+    private static List<Long> eligible(SQLiteDatabase db,SharedPreferences p){
+        List<Long> rows=new ArrayList<>();
+        String token=permit(p);
+        if(!token.isEmpty())try(Cursor c=db.rawQuery(CANDIDATES,new String[]{p.getString("project","Studio"),p.getString("tree",""),Engine.selected(p)})){
+            while(c.moveToNext()){
+                AgentBudget b=new AgentBudget(c.getString(1),c.getLong(2),c.getLong(3),c.getInt(4),c.getInt(5));
+                if(b.canRecover(token,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime()))rows.add(c.getLong(0));
+            }
+        }
+        return rows;
+    }
+    boolean unfinished(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT 1 FROM task WHERE state IN ('RUNNING','QUEUED','WAITING') LIMIT 1",null)){
+            return c.moveToFirst();
+        }
+    }
+    void recover(){recover(null);}
+    boolean recover(SharedPreferences p){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            List<Long> eligible=eligible(db,p);
+            db.execSQL("UPDATE task SET state=CASE WHEN pending IS NULL THEN 'PAUSED' ELSE 'REVIEW' END WHERE state IN ('RUNNING','WAITING','QUEUED')");
+            for(long id:eligible){
+                db.execSQL("UPDATE task SET state='QUEUED' WHERE id=? AND state='PAUSED' AND pending IS NULL",new Object[]{id});
+                db.execSQL("UPDATE agent_run SET restarts=restarts+1 WHERE task=?",new Object[]{id});
+                event(id,"Автопродолжение из сохранённого состояния");
+            }
+            db.execSQL("DELETE FROM agent_run WHERE task NOT IN (SELECT id FROM task WHERE state='QUEUED')");
+            db.setTransactionSuccessful();
+            return !eligible.isEmpty();
+        }finally{db.endTransaction();changes.incrementAndGet();}
+    }
+    // Arm only at model boundaries. Disarm before returning any model output to the dispatcher.
+    boolean reserve(Job job){
+        SQLiteDatabase db=getWritableDatabase();
+        try(SQLiteStatement s=db.compileStatement("UPDATE agent_run SET used=used+1,ready=1 WHERE task=? AND used=? AND used<? AND EXISTS(SELECT 1 FROM task WHERE id=agent_run.task AND state='RUNNING' AND pending IS NULL)")){
+            s.bindLong(1,job.id);s.bindLong(2,job.budget.used);s.bindLong(3,AgentBudget.REQUESTS);
+            if(s.executeUpdateDelete()!=1)return false;
+            job.budget.used++;
+            return true;
+        }
+    }
+    void disarm(long id){
+        getWritableDatabase().execSQL("UPDATE agent_run SET ready=0 WHERE task=?",new Object[]{id});
     }
     static class Job {
         long id;
+        AgentBudget budget;
         String request,project,scope,model,source,checkpoint,work,thread;
         boolean remote(){return !source.isEmpty();}
         Job(Cursor c){
@@ -77,9 +130,16 @@ final class TaskStore extends SQLiteOpenHelper {
         }
         row.put("model",Engine.selected(prefs));
         row.put("state","QUEUED");row.put("created",System.currentTimeMillis());
-        long id=getWritableDatabase().insertOrThrow("task",null,row);
-        changes.incrementAndGet();
-        return id;
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            long id=db.insertOrThrow("task",null,row);
+            String permit=permit(prefs);
+            if(row.containsKey("modelchat")&&!permit.isEmpty())
+                db.execSQL("INSERT INTO agent_run(task,permit,wall,elapsed) VALUES (?,?,?,?)",new Object[]{id,permit,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime()});
+            db.setTransactionSuccessful();
+            return id;
+        }finally{db.endTransaction();changes.incrementAndGet();}
     }
     Job next(){
         SQLiteDatabase db=getWritableDatabase();
@@ -104,6 +164,9 @@ final class TaskStore extends SQLiteOpenHelper {
                     }
                 }catch(org.json.JSONException ex){throw new IllegalStateException(ex);}
             }
+            try(Cursor run=db.rawQuery("SELECT permit,wall,elapsed,used,restarts FROM agent_run WHERE task=?",new String[]{""+j.id})){
+                if(run.moveToFirst())j.budget=new AgentBudget(run.getString(0),run.getLong(1),run.getLong(2),run.getInt(3),run.getInt(4));
+            }
             status(j.id,"RUNNING","");
             return j;
         }
@@ -122,12 +185,27 @@ final class TaskStore extends SQLiteOpenHelper {
         db.beginTransaction();
         try{
             if(state.equals("COMPLETED"))checkpoint(id,null);
+            db.execSQL("DELETE FROM agent_run WHERE task=?",new Object[]{id});
+            if(state.equals("PAUSED")||state.equals("NETWORK")||state.equals("LIMIT")){
+                try(Cursor c=db.rawQuery("SELECT pending FROM task WHERE id=?",new String[]{""+id})){
+                    if(c.moveToFirst()&&!c.isNull(0)){state="REVIEW";result="Проверь незавершённое действие в журнале.";}
+                }
+            }
             status(id,state,result);
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
     void begin(long id,String call){
         getWritableDatabase().execSQL("UPDATE task SET pending=? WHERE id=?",new Object[]{call,id});
+    }
+    void savedBatch(long id,String json){
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            checkpoint(id,json);
+            db.execSQL("UPDATE agent_run SET ready=1 WHERE task=? AND EXISTS(SELECT 1 FROM task WHERE id=agent_run.task AND state='RUNNING' AND pending IS NULL)",new Object[]{id});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
     }
     void checkpoint(long id,String json){
         getWritableDatabase().execSQL("UPDATE task SET checkpoint=?,pending=NULL WHERE id=?",new Object[]{json,id});

@@ -17,6 +17,7 @@ final class ToolRegistry {
         add("register_tool","path");add("tool_catalog");add("use_tool","path","input");
         add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("version_diff","path","id");add("restore_version","path","id");
         add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
+        if(e.job.budget!=null&&!e.remote&&e.job.work.isEmpty())add("milestones","steps");
         add("compute","program","input","destination");add("filter","path","stages","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
@@ -59,6 +60,7 @@ final class ToolRegistry {
         if(AutoPolicy.share(e.prefs.getInt("policy",1),e.remote,e.prefs.getBoolean("allow/projectContext",false),"environment")){
             label+=". Current runtime: "+environment();
         }
+        if(tools.containsKey("milestones"))label+=" Для многошаговой работы с файлами начни с milestones(steps). До 12 целей через перенос строки: file report.txt для записи или run tools/check.py для успешного запуска текущей версии. Используй относительные пути. Цели можно только дополнять до нового уточнения пользователя. Для run нужен инструмент run(path). Заверши после проверки.";
         return label;
     }
     JSONArray schemas()throws JSONException{
