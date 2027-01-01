@@ -218,10 +218,6 @@ public class Engine extends Service {
  boolean scoped=!job.work.isEmpty();
  if(scoped)activateTask();
  String raw=s.trim();
- if(!remote&&!scoped&&job.checkpoint==null&&job.budget==null&&prefs.contains("oauth")){
-    String direct=Navigation.iconRequest(raw);
-    if(!direct.isEmpty())raw=direct;
- }
  if(!raw.startsWith("/")&&!prefs.contains("oauth")&&job.checkpoint==null)raw=Navigation.route(s);
  ToolRegistry tools=new ToolRegistry(this);
  if(!raw.startsWith("/")){
@@ -261,6 +257,8 @@ public class Engine extends Service {
             }
         }
         JSONArray schemas()throws Exception{return tools.schemas();}
+        String imageForTurn(){return tools.image;}
+        void clearImage(){tools.image=null;}
         String receiptId(){return receipt;}
         void selectOutput(String id,String producer){
             tools.output=new ArtifactLedger(getNoBackupFilesDir(),job.id).load(id,producer);
@@ -297,6 +295,7 @@ public class Engine extends Service {
         boolean share(String name,String value)throws Exception{
             // The observation is saved locally first. The next provider turn checks consent again.
             if(scoped)return TaskSpace.allows(name);
+            if(name.equals("view_image"))return tools.image!=null;
             broker.scope();
             boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
             if(name.matches("player|playback")){
@@ -372,14 +371,8 @@ public class Engine extends Service {
  synchronized boolean start(String s,boolean tg){return start(s,tg,"");}
  synchronized boolean start(String s,boolean tg,String thread){
     if(off||s.length()>150000||s.isEmpty())return false;
-    // Resolve only the original local request, before OAuth creates a model checkpoint.
-    if(!tg&&!Navigation.webCommand(s).isEmpty())s=Navigation.webCommand(s);
-    if(!tg&&!Navigation.directDownload(s).isEmpty())s=Navigation.directDownload(s);
-    String target=Navigation.target(s);
-    if(!tg&&!target.isEmpty()&&!s.startsWith("/")){
-        try{s="/open "+Launcher.resolve(this,target);}
-        catch(Cloud.Issue unresolved){if(!prefs.contains("oauth"))s="/open "+target;}
-    }
+    // A signed-in chat must retain the whole request, including constraints and follow-ups.
+    if(!tg)s=Navigation.chatInput(s,prefs.contains("oauth"));
     long id=store.add(s,tg?connection:"",prefs,"",thread);
     log("В очереди • #"+id);
     pump();

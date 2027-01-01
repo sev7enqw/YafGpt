@@ -32,6 +32,32 @@ public class AutonomyChecks {
         }
     }
     public static void main(String[] args)throws Exception{
+        for(boolean granted:new boolean[]{false,true}){
+            int[] n={0};
+            Test vision=new Test(null,(m,h,t)->{
+                int step=n[0]++;
+                check(h.toString().contains("TEST_PIXELS")==(step==1&&granted));
+                if(step==0)return LoopChecks.call(1,"view_image","{path:sample}");
+                if(step==1&&granted){
+                    JSONObject image=h.getJSONObject(h.length()-1).getJSONArray("content").getJSONObject(1);
+                    check(image.getString("type").equals("input_image"));
+                    return LoopChecks.call(2,"tree","{}");
+                }
+                return answer();
+            }){
+                String image;
+                String imageForTurn(){return image;}
+                void clearImage(){image=null;}
+                boolean share(String name,String value){return granted;}
+                String invoke(String name,JSONObject args){
+                    if(name.equals("view_image"))image="data:image/png;base64,TEST_PIXELS";
+                    return name;
+                }
+                void save(String s){check(!s.contains("TEST_PIXELS"));super.save(s);}
+            };
+            vision.run("visual task");
+            check(vision.imageForTurn()==null);
+        }
         List<String> notes=new ArrayList<>();
         int[] turns={0};
         Test chat=new Test(null,(m,h,t)->{

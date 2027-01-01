@@ -32,6 +32,19 @@ final class PagePreview {
         if(b==null)throw new Cloud.Issue("Нет превью.");
         return b;
     }
+    static String projectImage(Workspace w,String path)throws Exception{
+        File file=Workspace.safe(w.root,path).toFile();
+        if(!path.toLowerCase(Locale.ROOT).matches(".+[.](png|jpe?g|webp)")||
+            !file.isFile()||file.length()>12L*1024*1024)
+            throw new Cloud.Issue("Нужен PNG, JPEG или WebP в проекте до 12 МиБ.");
+        Bitmap bitmap=render(file,1);
+        try{
+            ByteArrayOutputStream data=new ByteArrayOutputStream();
+            if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,data)||data.size()>6*1024*1024)
+                throw new Cloud.Issue("Превью слишком большое.");
+            return "data:image/png;base64,"+Base64.getEncoder().encodeToString(data.toByteArray());
+        }finally{bitmap.recycle();}
+    }
     static String analyze(Engine e,Workspace w,String path,String page,String query)throws Exception{
         if(!path.startsWith("inbox/")||!page.matches("[1-9][0-9]{0,4}")||query.length()>3000||e.remote)throw new IllegalArgumentException();
         if(!e.prefs.contains("oauth"))throw new Cloud.Issue("Для анализа нужен вход в ChatGPT.");

@@ -7,6 +7,7 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
+    String image;
     ArtifactLedger.Entry output;
     final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
@@ -24,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("view_image","path");
             add("apk_import","package","part");
             add("apk_layout","app","layout","offset");
             add("apk_rebuild","app","apkSha256","changes","resources");
@@ -134,7 +136,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -166,6 +168,16 @@ final class ToolRegistry {
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
         if(e.remote&&name.matches("player|playback|fs_send|provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.equals("view_image")){
+            if(e.remote||!e.prefs.contains("oauth")||e.job.request.trim().startsWith("/"))
+                throw new Cloud.Issue("Только локальный чат с GPT.");
+            e.broker.scope();
+            String preview=PagePreview.projectImage(w,arg);
+            e.broker.approve("Передать GPT изображение из проекта для следующего шага?",arg+" • уменьшенная копия до 1280 пикселей",false,true);
+            e.guard();
+            image=preview;
+            return "Превью доступно только в запросе с приложенной картинкой. Если картинки нет, не делай выводов о внешнем виде.";
+        }
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.quotas(arg);

@@ -85,24 +85,12 @@ final class Navigation {
         m=java.util.regex.Pattern.compile("(?iu)^(?:прочитай страницу|прочитай сайт|открой в фоне) (https://\\S+)$").matcher(text);
         return m.matches()?"/web_read "+m.group(1):"";
     }
-    static String iconRequest(String input){
-        if(input.length()>180||input.matches("(?s).*\\p{Cntrl}.*"))return "";
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile(
-            "(?iu)^(?:перекрась|кастомизируй|покрась) иконку (?:приложения )?(.{1,100}?) в (#[0-9a-f]{6}|красный|синий|зел[её]ный|белый|ч[её]рный|фиолетовый|оранжевый)(?: цвет)?[.!]?$").matcher(input);
-        if(!m.matches())return "";
-        String app=m.group(1).trim();
-        if(!valid(app))return "";
-        String color=m.group(2).toLowerCase(Locale.ROOT).replace('ё','е');
-        switch(color){
-            case "красный":color="#ff0000";break;
-            case "синий":color="#0000ff";break;
-            case "зеленый":color="#00a550";break;
-            case "белый":color="#ffffff";break;
-            case "черный":color="#000000";break;
-            case "фиолетовый":color="#8000ff";break;
-            case "оранжевый":color="#ff8000";break;
-        }
-        return "/apk_style "+app+"\nicon\n"+color;
+    static String chatInput(String s,boolean signedIn){
+        if(signedIn||s.trim().startsWith("/"))return s;
+        String web=webCommand(s);
+        if(!web.isEmpty())return web;
+        String app=target(s);
+        return app.isEmpty()?route(s):"/open "+app;
     }
     static String route(String s) {
         String web=webCommand(s);

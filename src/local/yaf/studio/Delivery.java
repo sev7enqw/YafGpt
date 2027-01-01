@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
-    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder";
+    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder|apk";
     // Legacy kinds imply one output. Explicit quotas require distinct export receipts.
     static Map<String,Integer> quotas(String value){
         Map<String,Integer> result=new LinkedHashMap<>();
@@ -113,6 +113,8 @@ final class Delivery {
                     expected.add(goal.getKey());
                     required.merge(goal.getKey(),goal.getValue(),Math::max);
                 }
+            }else if(name.matches("apk_style|apk_theme|apk_rebuild")){
+                if(out.optBoolean("signedBuild"))done.add("apk");
             }else if(name.matches("download|web_download|web_get")){
                 if(value.startsWith("Скачано и проверено • inbox/")){done.add("download");source=true;}
             }else if(name.matches("import_file|fs_stage|import_text|web_save"))source=true;
@@ -141,7 +143,7 @@ final class Delivery {
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
-        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке"};
+        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке","подписанная сборка APK"};
         for(String kind:missing()){
             int need=required.get(kind);
             labels.add(names[kinds.indexOf(kind)]+(need>1?" ("+earned(kind)+"/"+need+")":""));

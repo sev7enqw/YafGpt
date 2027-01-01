@@ -9,6 +9,7 @@ public class DeliveryChecks {
         JSONArray schemas()throws Exception{return new JSONArray("[{tools:[{name:outcomes},{name:routes},{name:environment}]}]");}
         String invoke(String name,JSONObject args){
             events.add(name);
+            if(name.equals("apk_theme"))return "{signed:true,buildId:b1,parts:[base],edits:[background]}";
             if(name.equals("download"))return "Скачано и проверено • inbox/example.jpg • 42 Б";
             if(name.equals("py"))return "exit 0 • 1 мс\n42";
             return name;
@@ -37,6 +38,8 @@ public class DeliveryChecks {
         check(saved.reviewed&&!saved.review(last));
     }
     public static void main(String[] args)throws Exception{
+        checkFlow("apk","apk_palette","{}",false);
+        checkFlow("apk","apk_theme","{}",true);
         String full=String.join("|",Collections.nCopies(120,"3000-4000"));
         check(Delivery.cuts(full,120)[119][1]==4000);
         check(Delivery.cuts("0-250|400-1200",2)[1][0]==400);
