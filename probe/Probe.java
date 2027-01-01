@@ -173,7 +173,7 @@ public class Probe extends Activity {
         if(!switched||!background||!Engine.history().contains("AGENT COMPLETE"))throw new IOException("unfinished");
         Workspace w=new Workspace(getFilesDir(),project);
         if(!w.read("sum.txt").trim().equals("42")||w.files().size()!=4)throw new IOException("unexpected output");
-        Log.i("YafTest","PASS background agent: scripted model, batch, reconnect, saved program, isolated QuickJS, output 42");
+        Log.i("YafTest","PASS background agent: scripted model, batch, reconnect, virtual filesystem, saved program, isolated QuickJS, output 42");
     }
 
     void webTest()throws Exception{
@@ -404,10 +404,10 @@ public class Probe extends Activity {
                     if(!value.contains("left.csv")||!value.contains("right.csv"))break;
                     return call(3,"write","path","tools/sum.js","text","print(Object.values(input).join(',').split(',').map(Number).reduce((a,b)=>a+b,0))");
                 case 2:throw new java.net.ConnectException("test");
-                case 3:return call(4,"programs");
+                case 3:return call(4,"fs_list","path","/work/tools","offset","0");
                 case 4:
                     if(!value.contains("tools/sum.js"))break;
-                    return call(5,"apply_program","program","tools/sum.js","paths","left.csv|right.csv","destination","sum.txt");
+                    return call(5,"fs_run","program","/work/tools/sum.js","paths","/work/left.csv|/work/right.csv","destination","/work/sum.txt");
                 case 5:return call(6,"read","path","sum.txt");
                 case 6:
                     if(!value.trim().equals("42"))break;

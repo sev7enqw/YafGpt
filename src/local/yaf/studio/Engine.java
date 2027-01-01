@@ -239,7 +239,7 @@ public class Engine extends Service {
             // The observation is saved locally first. The next provider turn checks consent again.
             if(scoped)return TaskSpace.allows(name);
             broker.scope();
-            boolean projectOnly=job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
+            boolean projectOnly=tools.projectObservation&&name.matches("fs_list|fs_run")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
             if(AutoPolicy.share(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),projectOnly?"tree":name))return true;
             try{broker.approve("Передать OpenAI результат "+name+"?",value,false,true);return true;}
             catch(Cloud.Issue denied){return false;}
@@ -262,7 +262,7 @@ public class Engine extends Service {
  String[] words=raw.split("\\s+",2);
  String op=words[0],arg=words.length==1?"":words[1];
  if(op.matches("/(status|help)"))Protocol.parse(raw);
- if(op.equals("/help"))return "/web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
+ if(op.equals("/help"))return "/fs_list / • /fs_list /work • /fs_stage путь • /fs_run программа, пути через | и новый файл с новых строк • /web_search запрос • /web_read https://… • /web_get https://… и имя файла на следующей строке • /download https://… • /file_info путь • /apps • /view_result пакет • /inspect имя или пакет • /app_support пакет и MIME с новой строки • /environment • /import_text путь из папки и новый путь проекта с новой строки • /tree • /grep текст • /read_many файл1|файл2 • /read путь • /write путь и текст с новой строки • /patch путь, фрагмент и замена с новых строк • /analyze пути через | и JS с новой строки • /transform пути, новый файл и JS с новых строк • /diff путь • /undo путь • /js код • /run файл.js • /unpack архив и папка с новой строки • /pack • /avatar YafGpt • /pdf файл • /movie три имени через |, заголовок и три подписи через | с новых строк • /plan (2–6 команд записи с новых строк, $prev — прошлый файл) • /photos 2026-06 • /gallery • /open Часы • /join 1.mp4|2.mp4 (совместимые AVC без звука) • /status • /list • /find текст • /note текст • /copy имя • /jpg фото.png • /mute клип.mp4 • /zip имя1|имя2";
  if(op.equals("/status"))return tools.invoke("environment",new JSONObject());
  String name=op.substring(1);
  return tools.invoke(name,tools.parse(name,arg));

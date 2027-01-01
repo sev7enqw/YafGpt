@@ -24,6 +24,7 @@ public class NativeChecks {
     public static void main(String[] args)throws Exception{
         File base=new File(args[0]);
         System.load(new File(base,"libstudio.so").getAbsolutePath());
+        DiskChecks.verify(base);
         String code="function add(a,b){return a-b;}\nif(add(3,2)!==5)throw Error('wrong');\nprint('PASS',add(3,2));";
         ByteArrayOutputStream fixture=new ByteArrayOutputStream();
         try(ZipOutputStream zip=new ZipOutputStream(fixture)){

@@ -7,10 +7,13 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
+    PhoneDisk disk;
+    boolean projectObservation;
     final Map<String,String[]> tools=new LinkedHashMap<>();
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
+        add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
@@ -57,7 +60,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -74,6 +77,7 @@ final class ToolRegistry {
             .put("description",context()).put("tools",list));
     }
     JSONObject parse(String op,String arg)throws Exception{
+        if(op.equals("fs_list")&&!arg.contains("\n"))arg=(arg.isEmpty()?"/":arg)+"\n0";
         String[] fields=tools.get(op);
         if(fields==null)throw new IllegalArgumentException();
         String[] parts=fields.length==0?new String[0]:fields.length==1?new String[]{arg}:arg.split("\n",fields.length);
@@ -83,9 +87,10 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
+        projectObservation=false;
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
         for(String key:keys)if(!(a.opt(key) instanceof String))throw new IllegalArgumentException();
@@ -108,6 +113,12 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
+        if(name.startsWith("fs_")){
+            if(disk==null)disk=new PhoneDisk(e,w);
+            String report=disk.invoke(name,a);
+            projectObservation=disk.projectOnly;
+            return report;
+        }
         if(name.startsWith("web_")){
             if(web==null)web=new WebTools(e,w);
             return web.invoke(name,arg,keys.length>1?a.getString(keys[1]):"");
