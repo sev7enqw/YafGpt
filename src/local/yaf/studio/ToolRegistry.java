@@ -134,7 +134,7 @@ final class ToolRegistry {
         if(e.remote&&name.matches("outcomes|routes|app_routes|slideshow"))throw new Cloud.Issue("Только локальный проект.");
         if(name.equals("outcomes")){
             e.broker.scope();
-            return "Проверить перед завершением • "+Delivery.parse(arg);
+            return "Проверить перед завершением • "+Delivery.quotas(arg);
         }
         if(e.remote&&name.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version"))throw new Cloud.Issue("Только локальный проект.");
         if(name.matches("use_tool|register_tool")){

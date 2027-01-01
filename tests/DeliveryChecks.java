@@ -37,6 +37,26 @@ public class DeliveryChecks {
         check(saved.reviewed&&!saved.review(last));
     }
     public static void main(String[] args)throws Exception{
+        checkFlow("pdf:2","pdf","{}",false);
+        JSONArray batch=new JSONArray();
+        EvidenceChecks.step(batch,"outcomes","",true,"");
+        batch.getJSONObject(0).put("arguments","{kinds:'image:5|pdf'}");
+        String receipt="Pictures/YafGpt/Yaf-11111111.png • 21 байт";
+        EvidenceChecks.step(batch,"avatar","",true,receipt);
+        EvidenceChecks.step(batch,"avatar","",true,receipt);
+        EvidenceChecks.step(batch,"read","",true,"Pictures/YafGpt/Yaf-22222222.png • 21 байт");
+        EvidenceChecks.step(batch,"avatar","",false,"Pictures/YafGpt/Yaf-33333333.png • 21 байт");
+        Delivery one=new Delivery(new JSONArray(batch.toString()));
+        check(one.missingLabels().equals("изображение (1/5), PDF"));
+        for(int i=2;i<=4;i++)EvidenceChecks.step(batch,"jpg","",true,"Создан и открыт для проверки • Yaf-0000000"+i+".jpg");
+        EvidenceChecks.step(batch,"avatar","",true,"Публикация недоступна. Сохранено внутри Studio • Yaf-55555555.png • 21 байт. Открой раздел «Проекты».");
+        check(new Delivery(batch).missing().equals(Collections.singleton("pdf")));
+        EvidenceChecks.step(batch,"pdf","",true,"Download/YafGpt/Yaf-66666666.pdf • 42 байт");
+        check(new Delivery(new JSONArray(batch.toString())).missing().isEmpty());
+        for(int n:new int[]{1,2,3,7,12})check(Delivery.movieSeconds(n)==10*n);
+        for(int n:new int[]{0,13}){
+            try{Delivery.movieSeconds(n);throw new AssertionError();}catch(IllegalArgumentException expected){}
+        }
         checkFlow("video|soundtrack","slideshow","{audio:'inbox/track.wav'}",true);
         checkFlow("video|soundtrack","slideshow","{audio:''}",false);
         checkFlow("pdf","pdf","{}",true);
@@ -60,7 +80,7 @@ public class DeliveryChecks {
         denied.put(new JSONObject().put("type","function_call_output").put("call_id","deny")
             .put("output",new JSONObject().put("ok",false).put("error","Result withheld by user; do not retry").toString()));
         check(!new Delivery(denied).review("routes"));
-        for(String bad:new String[]{"","pdf|pdf","image|exe","|text"}){
+        for(String bad:new String[]{"","pdf|pdf","image|exe","|text","text:2","image:0","image:100","image:2|image","pdf:2:3"}){
             try{Delivery.parse(bad);throw new AssertionError();}catch(IllegalArgumentException expected){}
         }
         check(Delivery.duration("30",3)==30000);

@@ -105,7 +105,7 @@ final class Inbox {
     static String local(Engine e,Workspace w,String tool,String path,String second,String third)throws Exception{
         if(tool.equals("movie")){
             String[] paths=path.split("[|]",-1);
-            if(paths.length!=3)throw new Cloud.Issue("Нужно три клипа.");
+            Delivery.movieSeconds(paths.length);
             List<Uri> uris=new ArrayList<>();
             for(String p:paths)uris.add(Uri.fromFile(file(w,p.trim())));
             e.foreground(true);

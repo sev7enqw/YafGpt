@@ -23,11 +23,12 @@ final class Movie {
     }
     static String render(Engine e,List<Uri> clips,String title,String captions)throws Exception{
         String[] subs=captions.split("\\|",-1);
-        if(clips.size()!=3||subs.length!=3||title.length()>64)throw new Cloud.Issue("Нужны три клипа и три подписи через |.");
+        int seconds=Delivery.movieSeconds(clips.size());
+        if(subs.length!=clips.size()||title.length()>64)throw new Cloud.Issue("Нужна одна подпись на клип через | и заголовок до 64 символов.");
         List<EditedMediaItem> items=new ArrayList<>();
         boolean audio=true;
         int longest=0;
-        for(int i=0;i<3;i++){
+        for(int i=0;i<clips.size();i++){
             e.guard();
             Uri uri=clips.get(i);
             MediaMetadataRetriever r=new MediaMetadataRetriever();
@@ -43,7 +44,7 @@ final class Movie {
         }
         int width=longest<=320?320:longest<=640?640:longest<=960?960:1280;
         int height=width*9/16;
-        e.record("Media3 • "+width+"×"+height+" • 3 × 10 с");
+        e.record("Media3 • "+width+"×"+height+" • "+clips.size()+" × 10 с");
         e.state("Подготовка монтажа");
         for(int i=0;i<clips.size();i++){
             Uri uri=clips.get(i);
@@ -59,7 +60,7 @@ final class Movie {
             items.add(new EditedMediaItem.Builder(item).setEffects(new Effects(Collections.emptyList(),effects)).build());
         }
         Composition composition=new Composition.Builder(new EditedMediaItemSequence.Builder(items).build()).build();
-        return export(e,composition,30000000L,audio?Boolean.TRUE:null);
+        return export(e,composition,seconds*1000000L,audio?Boolean.TRUE:null);
     }
     static String slideshow(Engine e,Workspace w,String paths,String seconds,String audio,String title)throws Exception{
         String[] names=paths.split("[|]",-1);

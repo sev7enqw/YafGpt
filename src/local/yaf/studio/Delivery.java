@@ -6,12 +6,45 @@ import java.util.*;
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
     static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack";
-    static Set<String> parse(String value){
-        Set<String> kinds=new LinkedHashSet<>();
-        for(String kind:value.split("[|]",-1)){
-            if(!kind.matches(KINDS)||!kinds.add(kind))throw new IllegalArgumentException();
+    // Legacy kinds imply one output. Explicit quotas require distinct export receipts.
+    static Map<String,Integer> quotas(String value){
+        Map<String,Integer> result=new LinkedHashMap<>();
+        for(String item:value.split("[|]",-1)){
+            String[] parts=item.split(":",-1);
+            String kind=parts[0];
+            if(!kind.matches(KINDS)||result.containsKey(kind)||parts.length>2)
+                throw new IllegalArgumentException();
+            int count=1;
+            if(parts.length==2){
+                if(!kind.matches("image|video|pdf|archive|soundtrack")||
+                    !parts[1].matches("[2-9]|[1-9][0-9]"))throw new IllegalArgumentException();
+                count=Integer.parseInt(parts[1]);
+            }
+            result.put(kind,count);
         }
-        return kinds;
+        return result;
+    }
+    static Set<String> parse(String value){return quotas(value).keySet();}
+    final Map<String,Integer> required=new LinkedHashMap<>();
+    final Map<String,Set<String>> receipts=new HashMap<>();
+    void exported(String kind,String value){
+        done.add(kind);
+        String suffix=kind.equals("image")?"png|jpg":kind.equals("pdf")?"pdf":
+            kind.equals("archive")?"zip":"mp4";
+        String[] parts=value.split(" • ",-1);
+        String file;
+        if(parts.length==2&&parts[0].equals("Создан и открыт для проверки"))file=parts[1];
+        else if(parts.length==2&&parts[1].matches("[1-9][0-9]* байт"))file=parts[0];
+        else if(parts.length==3&&parts[0].equals("Публикация недоступна. Сохранено внутри Studio")
+            &&parts[2].matches("[1-9][0-9]* байт[.].*"))file=parts[1];
+        else return;
+        file=file.substring(file.lastIndexOf('/')+1);
+        if(file.matches(".+[.]("+suffix+")"))
+            receipts.computeIfAbsent(kind,k->new LinkedHashSet<>()).add(file);
+    }
+    int earned(String kind){
+        if(required.getOrDefault(kind,1)==1)return done.contains(kind)?1:0;
+        return receipts.getOrDefault(kind,Collections.emptySet()).size();
     }
     final Set<String> expected=new LinkedHashSet<>(),done=new LinkedHashSet<>();
     boolean source,reviewed,blocked;
@@ -21,7 +54,7 @@ final class Delivery {
         for(int i=0;i<history.length();i++){
             JSONObject row=history.getJSONObject(i);
             if("user".equals(row.optString("role"))){
-                pending.clear();expected.clear();done.clear();source=false;reviewed=false;blocked=false;
+                pending.clear();required.clear();receipts.clear();expected.clear();done.clear();source=false;reviewed=false;blocked=false;
             }
             if("developer".equals(row.optString("role"))&&row.optString("content").startsWith(REVIEW))reviewed=true;
             String id=row.optString("call_id"),type=row.optString("type");
@@ -38,19 +71,22 @@ final class Delivery {
                 continue;
             }
             if(name.equals("outcomes")){
-                expected.addAll(parse(new JSONObject(call.getString("arguments")).getString("kinds")));
+                for(Map.Entry<String,Integer> goal:quotas(new JSONObject(call.getString("arguments")).getString("kinds")).entrySet()){
+                    expected.add(goal.getKey());
+                    required.merge(goal.getKey(),goal.getValue(),Math::max);
+                }
             }else if(name.matches("download|web_download|web_get")){
                 if(value.startsWith("Скачано и проверено • inbox/")){done.add("download");source=true;}
             }else if(name.matches("import_file|fs_stage|import_text|web_save"))source=true;
             else if(name.equals("unpack"))done.add("extract");
-            else if(name.equals("pack")||name.equals("zip"))done.add("archive");
-            else if(name.equals("pdf"))done.add("pdf");
-            else if(name.matches("avatar|jpg"))done.add("image");
+            else if(name.equals("pack")||name.equals("zip"))exported("archive",value);
+            else if(name.equals("pdf"))exported("pdf",value);
+            else if(name.matches("avatar|jpg"))exported("image",value);
             else if(name.equals("register_tool"))done.add("tool");
             else if(name.matches("movie|join|mute|slideshow")){
-                done.add("video");
+                exported("video",value);
                 if(name.equals("slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
-                    done.add("soundtrack");
+                    exported("soundtrack",value);
             }else if(name.matches("write|patch|undo|restore_version|apply_program|transform|fs_run")){
                 done.add("text");
                 done.remove("test");
@@ -60,18 +96,27 @@ final class Delivery {
         }
     }
     Set<String> missing(){
-        Set<String> missing=new LinkedHashSet<>(expected);missing.removeAll(done);return missing;
+        Set<String> missing=new LinkedHashSet<>();
+        for(String kind:expected)if(earned(kind)<required.get(kind))missing.add(kind);
+        return missing;
     }
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
         String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка"};
-        for(String kind:missing())labels.add(names[kinds.indexOf(kind)]);
+        for(String kind:missing()){
+            int need=required.get(kind);
+            labels.add(names[kinds.indexOf(kind)]+(need>1?" ("+earned(kind)+"/"+need+")":""));
+        }
         return String.join(", ",labels);
     }
     boolean review(String last){
         return !blocked&&!reviewed&&(!missing().isEmpty()||source&&expected.isEmpty()&&last.matches(
             "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|environment|read|fs_list"));
+    }
+    static int movieSeconds(int count){
+        if(count<1||count>12)throw new IllegalArgumentException("Нужно 1–12 клипов.");
+        return 10*count;
     }
     static int duration(String seconds,int count){
         if(!seconds.matches("[1-9][0-9]?")||count<1||count>12)throw new IllegalArgumentException();
