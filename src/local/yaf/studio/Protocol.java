@@ -73,7 +73,14 @@ final class Navigation {
         }
         return found;
     }
+    static String directDownload(String s){
+        String[] parts=s.trim().split("\\s+",2);
+        if(parts.length!=2||!parts[0].toLowerCase(Locale.ROOT).matches("скачай|загрузи|download|/download"))return "";
+        return parts[1].matches("https://[^\\s]+")?"/download "+parts[1]:"";
+    }
     static String route(String s) {
+        String download=directDownload(s);
+        if(!download.isEmpty())return download;
         String lower=s.trim().toLowerCase(Locale.ROOT);
         if (lower.matches("/gallery|открой галерею")) return "/open Галерея";
         if (lower.matches("покажи файлы|список файлов")) return "/list";

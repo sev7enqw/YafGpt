@@ -55,7 +55,7 @@ final class ModelSheet {
     }
     void show(){
         dialog.show();
-        dialog.getWindow().setLayout(-1,Math.min(d.dp(580),ui.root.getHeight()*4/5));
+        dialog.getWindow().setLayout(-1,Math.min(d.dp(580),d.getResources().getDisplayMetrics().heightPixels*4/5));
         if(!d.prefs.contains("oauth")){
             status.setText("Для списка моделей аккаунта войдите в ChatGPT.");
             ui.action(choices,"Войти в ChatGPT   ›",v->{dialog.dismiss();d.login();});
@@ -77,6 +77,7 @@ final class ModelSheet {
         String current=Engine.selected(d.prefs);
         status.setText(list.options.isEmpty()?"Нет доступных моделей":"Для следующих задач · "+list.options.size()+" в каталоге");
         if(list.options.size()>1)models.setVisibility(View.VISIBLE);
+        if(dialog.isShowing())dialog.getWindow().setLayout(-1,Math.min(d.dp(304+Math.min(5,list.options.size())*52),d.getResources().getDisplayMetrics().heightPixels*4/5));
         models.setMax(Math.max(0,list.options.size()-1));
         models.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar s,int i,boolean user){
@@ -89,7 +90,9 @@ final class ModelSheet {
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
         });
-        for(String key:list.options.keySet()){
+        List<String> ordered=new ArrayList<>(list.options.keySet());
+        ordered.sort(Comparator.comparingInt(ModelList::tier));
+        for(String key:ordered){
             TextView t=ui.action(choices,caption(key),v->{
                 id=key;levels=list.options.get(key);
                 models.setVisibility(choices.getChildCount()>1?View.VISIBLE:View.GONE);

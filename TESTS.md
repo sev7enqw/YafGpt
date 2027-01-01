@@ -1,3 +1,24 @@
+# Проверки версии 0.15.0-dev · 22
+
+JDK 21, Linux x86_64, Android 35, minSdk 29. Новая зависимость OkHttp 4.12.0 с Okio 3.6.0. После загрузки Gradle-зависимостей запустите
+
+```bash
+./gradlew assembleDebug
+bash tests/check.sh
+bash tests/loop.sh
+bash tests/transfers.sh
+bash tests/transfers.sh https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf
+bash tests/bench.sh
+python3 tests/schema.py
+./gradlew -PagentLab assembleProbe
+```
+
+Команды loop.sh и bench.sh используют JSON_JAR, см. ниже. Для теста с HTTPS тестовый класс читает HTTPS_PROXY при наличии. На хосте среда использовала доверенное хранилище сертификатов своего прокси. Этот тест подтвердил получение 13 264 байт и сигнатуру PDF. Путь до целевого файла прошёл через Transfers.fetch и проверку копии. Этот прогон не проверяет на Android TLS конкретного сервера, MediaStore и действия реальной модели. Тестовые HTTP-ответы проверяют обработку смены хоста, HTML и HTTP 404. Также проверены дубликаты имён, размер, отмена, блокировка приватных адресов. Два варианта сборки Gradle собраны, подпись release проверена, сертификат совпадает с 0.14.0.
+
+Программный эмулятор API 29 x86_64. При загрузке system_server перезапускался по watchdog. После RUNNING_UNLOCKED установка через adb install --no-streaming -r прошла. В suite chat лабораторная сборка получила URI от тестового поставщика через onActivityResult, сгенерировала превью снимка, разделила черновики между чатами, восстановила путь и распаковала выбранный архив через службу. Системный выбор файла рукой, рендер PDF и ответ настоящей модели не проверялись. Журнал tests/api29-0.15-chat.log.
+
+---
+
 ## Повторная проверка 0.14.0-dev · 21
 
 После первого сбоя дождались состояния RUNNING_UNLOCKED профиля эмулятора API 29 x86_64. Установка тестовой сборки командой adb install --no-streaming -r build/outputs/apk/probe/YafGptStudio-probe.apk завершилась успешно. Сценарий adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite chat прошёл. В медленном программном эмуляторе были предупреждения о тайм-ауте запуска Activity. Результаты в tests/api29-0.14-chat.log.

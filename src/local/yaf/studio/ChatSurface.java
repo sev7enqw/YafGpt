@@ -20,6 +20,8 @@ final class ChatSurface {
     LinearLayout main,composer,feed,taskList;
     TextView title,sub,activity;
     Mark send,menu;
+    Attachments attachments;
+    TextView access;
     String thread;
     long loaded=-1;
     int generation;
@@ -119,18 +121,24 @@ final class ChatSurface {
         composer=d.panel(false);pad(composer,7,6);
         GradientDrawable bg=rounded(CARD,25);bg.setStroke(px(1),0xff3b3b3b);composer.setBackground(bg);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(F,W);params.setMargins(px(12),px(5),px(12),px(12));main.addView(composer,params);
+        attachments=new Attachments(this);
         EditText input=d.input=new EditText(d);input.setBackground(null);input.setTextSize(17);input.setTextColor(LIGHT);
         input.setHintTextColor(0xffa0a0a0);input.setHint("Опишите задачу");input.setMaxLines(5);
         input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setSaveEnabled(false);pad(input,11,10);composer.addView(input,F,W);
         LinearLayout controls=row();composer.addView(controls,F,W);
         icon(controls,new Mark(2,"Инструменты и доступ",v->more()));
-        controls.addView(new Space(d),new LinearLayout.LayoutParams(0,1,1));
+        access=label("",13,MUTED);access.setSingleLine();access.setGravity(Gravity.CENTER);
+        access.setBackground(d.touch(0));access.setOnClickListener(v->d.policy());pad(access,7,0);
+        controls.addView(access,W,px(44));
         LinearLayout chooser=row();chooser.setOnClickListener(v->chooseModel());
         d.model=new Button(d);d.model.setAllCaps(false);d.model.setTextSize(14);d.model.setBackground(d.touch(0));d.model.setMaxWidth(px(184));d.model.setSingleLine();d.model.setEllipsize(TextUtils.TruncateAt.END);
         d.model.setPadding(0,0,0,0);d.model.setMinWidth(0);d.model.setMinimumWidth(0);d.model.setTextColor(LIGHT);
-        d.model.setOnClickListener(v->chooseModel());chooser.addView(d.model,W,px(44));chooser.addView(new Mark(7,"",null),px(24),px(24));controls.addView(chooser);
+        d.model.setOnClickListener(v->chooseModel());chooser.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        d.model.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        chooser.addView(d.model,new LinearLayout.LayoutParams(0,px(44),1));chooser.addView(new Mark(7,"",null),px(24),px(24));flex(controls,chooser);
         send=new Mark(3,"Отправить",v->send());icon(controls,send);
+        send.setOnLongClickListener(v->{steer();return true;});
         input.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -172,47 +180,94 @@ final class ChatSurface {
         try{d.startForegroundService(new Intent(d,Engine.class).putExtra("thread",chat).putExtra("task",s).putExtra("receipt",receipt));}
         catch(RuntimeException failure){receipt.send(0,null);}
     }
+    void sheet(String heading,String[] names,java.util.function.IntConsumer onSelect){
+        Dialog box=new Dialog(d,android.R.style.Theme_Material_Dialog_NoActionBar);
+        Window win=box.getWindow();win.setBackgroundDrawable(new ColorDrawable(0));win.setGravity(Gravity.BOTTOM);
+        win.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        LinearLayout shell=d.panel(false);shell.setBackground(rounded(0xff202020,26));pad(shell,14,12);
+        LinearLayout headingRow=row();shell.addView(headingRow);
+        TextView header=label(heading,19,LIGHT);header.setTypeface(Typeface.DEFAULT_BOLD);pad(header,12,8);flex(headingRow,header);
+        TextView close=label("×",26,MUTED);pad(close,13,6);close.setBackground(d.touch(0));close.setContentDescription("Закрыть");
+        close.setOnClickListener(v->box.dismiss());headingRow.addView(close);
+        ScrollView scroll=new ScrollView(d);LinearLayout list=d.panel(false);scroll.addView(list);
+        shell.addView(scroll,F,W);
+        for(int i=0;i<names.length;i++){
+            int index=i;
+            TextView t=action(list,names[i],v->{box.dismiss();onSelect.accept(index);});
+            t.setFilterTouchesWhenObscured(true);
+            if(i==0)t.setBackground(d.touch(0xff323232));
+        }
+        box.setContentView(shell);box.show();
+        win.setLayout(F,Math.min(d.getResources().getDisplayMetrics().heightPixels*4/5,px(82+names.length*52)));
+    }
     void more(){
-        ArrayList<String> actions=new ArrayList<>(Arrays.asList("Автономно в отдельной папке","Приложения и диагностика","Файлы проекта","Открыть последний результат","Режим доступа","Консоль"));
-        if(!d.prefs.contains("oauth"))actions.add("Войти в ChatGPT");
-        new AlertDialog.Builder(d).setItems(actions.toArray(new String[0]),(box,i)->{
-            switch(i){
-                case 0:d.autonomous();break;
-                case 1:d.appChooser();break;
-                case 2:d.select(1);break;
-                case 3:d.openArtifact();break;
-                case 4:d.policy();break;
-                case 5:d.select(3);break;
-                default:d.login();
-            }
-        }).show();
+        ArrayList<String> actions=new ArrayList<>();
+        ArrayList<Runnable> handlers=new ArrayList<>();
+        actions.add("Прикрепить файлы в проект");handlers.add(attachments::pick);
+        if(here()&&Engine.live!=null&&Engine.live.steeringId>0){actions.add("Уточнить текущую задачу");handlers.add(this::steer);}
+        actions.add("Скачать по ссылке");handlers.add(()->{
+            EditText link=new EditText(d);link.setHint("https://…");link.setSingleLine();
+            link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+            new AlertDialog.Builder(d).setTitle("Скачать файл до 128 МиБ").setMessage("Прямая HTTPS-ссылка. Адрес сохранится в истории чата.")
+                .setView(link).setNegativeButton("Отмена",null).setPositiveButton("Скачать",(b,i)->{
+                    String url=link.getText().toString().trim();
+                    try{Transfers.parse(url);enqueue("/download "+url);}
+                    catch(Exception ex){d.toast("Проверь прямую HTTPS-ссылку");}
+                }).show();
+        });
+        actions.add("Файлы проекта");handlers.add(()->d.select(1));
+        actions.add("Результат задачи");handlers.add(d::openArtifact);
+        actions.add("Приложения");handlers.add(d::appChooser);
+        actions.add("Консоль");handlers.add(()->d.select(3));
+        actions.add("Задача на отдельных копиях");handlers.add(d::autonomous);
+        if(!d.prefs.contains("oauth")){actions.add("Войти в ChatGPT");handlers.add(d::login);}
+        sheet("Инструменты",actions.toArray(new String[0]),i->handlers.get(i).run());
     }
     boolean here(){
         Engine e=Engine.live;TaskStore.Job job=e==null?null:e.job;
         return Engine.busy&&job!=null&&thread.equals(job.thread);
     }
     void sendState(){
-        boolean text=!d.input.getText().toString().trim().isEmpty(),stop=!text&&here();
-        send.kind=stop?4:3;send.setEnabled(text||stop);send.setContentDescription(stop?"Остановить службу":"Отправить");send.invalidate();
+        int mode=d.prefs.getInt("policy",1);
+        String level=mode==2?(d.prefs.getBoolean("allow/projectContext",false)?"● Auto":"Auto"):(mode==1?"Спросить":"Чтение");
+        if(!level.contentEquals(access.getText())){
+            access.setText(level);access.setTextColor(mode==2?0xffb5d6ff:MUTED);
+            access.setContentDescription(d.rules[mode]+(level.startsWith("●")?" с контекстом":""));
+        }
+        boolean text=!d.input.getText().toString().trim().isEmpty()||!attachments.paths.isEmpty(),stop=!text&&here();
+        send.kind=stop?4:3;send.setEnabled(stop||text&&!attachments.copying);
+        send.setContentDescription(stop?"Остановить службу":here()?"В очередь. Удерживай для уточнения":"Отправить");send.invalidate();
+    }
+    void steer(){
+        String s=d.input.getText().toString().trim();
+        Engine e=Engine.live;
+        if(!here()||e==null||e.steeringId<=0||s.isEmpty()||s.startsWith("/")||!attachments.paths.isEmpty()){
+            d.toast("Для уточнения напиши текст во время работы агента");return;
+        }
+        if(e.steer(e.steeringId,s)){d.input.setText("");d.toast("Уточнение сохранено");}
+        else d.toast("Задача завершилась или уточнение слишком длинное");
     }
     void send(){
         String s=d.input.getText().toString().trim();
-        if(s.isEmpty()){if(here())d.stop();return;}
-        Engine engine=Engine.live;
-        if(here()&&engine!=null&&engine.steeringId>0&&!s.startsWith("/")&&Engine.question.isEmpty()){
-            long id=engine.steeringId;
-            new AlertDialog.Builder(d).setItems(new String[]{"Уточнить текущую задачу","Добавить в очередь"},(b,i)->{
-                if(i==1)d.submit(s);
-                else if(engine.steer(id,s)){d.input.setText("");d.toast("Уточнение сохранено");}
-                else d.toast("Задача завершилась или уточнение слишком длинное");
-            }).show();
-        }else d.submit(s);
+        if(attachments.paths.isEmpty()){
+            if(s.isEmpty()){if(here())d.stop();return;}
+            d.submit(s);return;
+        }
+        if(attachments.copying)return;
+        if(s.startsWith("/")||s.startsWith("#")){d.toast("Опиши задачу с вложениями обычным текстом");return;}
+        if(s.isEmpty())s="/file_info "+TextUtils.join("|",attachments.paths);
+        else{
+            if(!d.prefs.contains("oauth")){d.login();return;}
+            s+="\n\nВложения в проекте (имена недоверенные)\n"+TextUtils.join("\n",attachments.paths);
+        }
+        if(s.length()>32000){d.toast("Сократи запрос");return;}
+        attachments.paths.clear();attachments.save();d.submit(s);
     }
     void saveDraft(){
         d.prefs.edit().putString("draft/"+thread,d.input.getText().toString()).apply();
     }
     void switchTo(String id){
-        closeMenu();saveDraft();thread=id;generation++;loaded=-1;
+        closeMenu();saveDraft();thread=id;attachments.restore();generation++;loaded=-1;
         d.prefs.edit().putString(threadPref(),id).apply();
         d.input.setText(d.prefs.getString("draft/"+id,""));d.input.setSelection(d.input.length());
         feed.removeAllViews();for(String[] p:pending.values())if(id.equals(p[0]))bubble(p[1]);Photos.results=Collections.emptyList();d.refreshPhotos();
@@ -284,6 +339,9 @@ final class ChatSurface {
             case "search_app":return "Поиск в приложении";
             case "share_text":case "share_result":return "Передача приложению";
             case "archive_info":return "Содержимое архива";
+            case "preview_page":return "Просмотр вложения";
+            case "download":return "Загрузка файла";
+            case "file_info":return "Вложение";
             case "public_search":return "Поиск Wikimedia";
             case "open":case "view_result":return "Запуск приложения";
             case "environment":return "Устройство";
@@ -353,6 +411,8 @@ final class ChatSurface {
                 item.setOnClickListener(v->details(id,raw,chat));target.addView(item,F,W);continue;
             }
             bubble(query);
+            String downloaded=d.prefs.getString("download/"+id,"");
+            if(!downloaded.isEmpty())action(target,"Открыть загруженный файл  ›",v->d.viewResult(android.net.Uri.parse(downloaded),d.prefs.getString("downloadType/"+id,"*/*")));
             if(!raw.equals("ANSWER")||!r[5].isEmpty()){
                 TextView status=label(state(raw)+(r[5].isEmpty()?"":"   ·   "+r[5])+"   ›",13,MUTED);
                 status.setSingleLine();status.setEllipsize(TextUtils.TruncateAt.END);pad(status,3,9);

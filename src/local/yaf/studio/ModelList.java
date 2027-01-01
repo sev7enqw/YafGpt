@@ -23,6 +23,14 @@ final class ModelList {
             options.put(id,choices);
         }
     }
+    static int tier(String id){
+        String[] parts=id.toLowerCase(Locale.ROOT).split("[-._:]");
+        List<String> tags=Arrays.asList(parts);
+        if(tags.contains("nano"))return 0;
+        if(tags.contains("mini")||tags.contains("lite"))return 1;
+        if(tags.contains("pro")||tags.contains("max"))return 3;
+        return 2;
+    }
     static String id(String spec){return spec.split("[|]",2)[0];}
     static String effort(String spec){return spec.contains("|")?spec.substring(spec.indexOf('|')+1):"";}
     boolean accepts(String spec){

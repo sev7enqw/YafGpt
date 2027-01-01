@@ -6,6 +6,6 @@ final class AutoPolicy {
         return mode==2&&!remote&&tool.matches("js|run|analyze|transform|write|patch|pack|apps|inspect|app_support|photos|movie|archive_info");
     }
     static boolean share(int mode,boolean remote,boolean consent,String tool){
-        return mode==2&&!remote&&consent&&tool.matches("environment|tree|grep|read|read_many|diff|write|patch|js|run|analyze|transform");
+        return mode==2&&!remote&&consent&&tool.matches("environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|run|analyze|transform");
     }
 }

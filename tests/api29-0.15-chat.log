@@ -1,0 +1,8 @@
+--------- beginning of main
+--------- beginning of system
+12-31 23:31:11.055  4003  4051 I YafTest : PASS SQLite continuity and isolation
+12-31 23:31:45.215  4003  4003 I YafTest : PASS bubble inserted synchronously before service receipt
+12-31 23:32:42.458  4003  4051 I YafTest : PASS model selection, Auto write, revoke
+12-31 23:33:20.116  4003  4051 I YafTest : PASS local attachment image preview
+12-31 23:33:33.770  4003  4051 I YafTest : PASS content URI attachment, verified ZIP, thread isolation, restore and Auto unpack through Engine
+12-31 23:33:33.770  4003  4051 I YafTest : PASS Desk submit, persisted feed, new chat and restored draft

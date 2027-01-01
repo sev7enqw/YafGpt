@@ -216,15 +216,18 @@ public class Desk extends Activity {
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  GradientDrawable fill(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(15));return d;}
  LinearLayout panel(boolean row){LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);return l;}
+ void addChip(LinearLayout parent,TextView view){
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(dp(4),dp(4),dp(4),dp(4));parent.addView(view,lp);
+ }
  void add(LinearLayout p,View v){boolean row=p.getOrientation()==0;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row?0:-1,-2,row?1:0);lp.setMargins(dp(3),dp(3),dp(3),dp(3));p.addView(v,lp);}
  TextView text(LinearLayout p,String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);add(p,v);return v;}
  RippleDrawable touch(int color){
-    GradientDrawable shape=fill(color);shape.setCornerRadius(dp(22));
+    GradientDrawable shape=fill(color);shape.setCornerRadius(dp(color==CARD?16:24));
     if(color==CARD)shape.setStroke(dp(1),0xff373737);
     return new RippleDrawable(android.content.res.ColorStateList.valueOf(color==ACC?0x30000000:0x26ffffff),shape,null);
  }
  Button button(LinearLayout p,String s,View.OnClickListener act){
- Button b=new Button(this);b.setBackground(touch(CARD));b.setStateListAnimator(null);b.setTypeface(Typeface.create("sans-serif-medium",0));b.setLetterSpacing(0);b.setTextColor(LIGHT);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setMinHeight(dp(46));b.setPadding(dp(6),dp(6),dp(6),dp(6));b.setOnClickListener(act);b.setFilterTouchesWhenObscured(true);add(p,b);return b;}
+ Button b=new Button(this);b.setBackground(touch(CARD));b.setStateListAnimator(null);b.setTypeface(Typeface.create("sans-serif-medium",0));b.setLetterSpacing(0);b.setTextColor(LIGHT);b.setAllCaps(false);b.setText(s);b.setTextSize(14);b.setMinHeight(dp(48));b.setPadding(dp(12),dp(9),dp(12),dp(9));b.setGravity(Gravity.CENTER);b.setOnClickListener(act);b.setFilterTouchesWhenObscured(true);add(p,b);return b;}
  LinearLayout row(LinearLayout parent){LinearLayout r=panel(true);add(parent,r);return r;}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  void accent(Button b){b.setBackground(touch(ACC));b.setTextColor(BG);}
@@ -277,7 +280,7 @@ public class Desk extends Activity {
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
     String[] licenses={"QuickJS","Apache-2.0"};
-    new AlertDialog.Builder(this).setTitle("QuickJS и AndroidX").setItems(licenses,(dialog,index)->{
+    new AlertDialog.Builder(this).setTitle("QuickJS, AndroidX, OkHttp и Okio").setItems(licenses,(dialog,index)->{
         try(java.io.InputStream stream=getAssets().open("licenses/"+licenses[index]+".txt");
             java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(stream,"UTF-8"))){
             StringBuilder contents=new StringBuilder();String line;
@@ -296,6 +299,7 @@ public class Desk extends Activity {
  void release(){for(UriPermission u:getContentResolver().getPersistedUriPermissions())try{getContentResolver().releasePersistableUriPermission(u.getUri(),(u.isReadPermission()?1:0)|(u.isWritePermission()?2:0));}catch(Exception ignore){}}
  protected void onActivityResult(int request,int result,Intent data){
  super.onActivityResult(request,result,data);
+ if(request==72){if(result==RESULT_OK&&data!=null)chat.attachments.selected(data);return;}
  if(request!=41||result!=RESULT_OK||data==null||data.getData()==null||locked())return;
  try{Uri u=data.getData();int flags=data.getFlags()&3;
  getContentResolver().takePersistableUriPermission(u,flags);
@@ -308,13 +312,13 @@ public class Desk extends Activity {
     resetRules();prefs.edit().putInt("policy",2).putBoolean("allow/projectContext",share).apply();
  }
  void policy(){if(locked())return;
- new AlertDialog.Builder(this).setTitle("Доступ к рабочей папке").setItems(rules,(d,i)->{
+ chat.sheet("Доступ к проекту",rules,i->{
  if(i==2)new AlertDialog.Builder(this).setTitle("Auto · "+prefs.getString("project","Studio"))
- .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов и монтаж.\n\nС контекстом проекта OpenAI также получает содержимое прочитанных файлов проекта, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
+ .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом проекта OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
  .setNegativeButton("Отмена",null).setNeutralButton("Только локально",(x,y)->autoMode(false))
  .setPositiveButton("С контекстом",(x,y)->autoMode(true)).show();
  else if(!locked()){resetRules();prefs.edit().putInt("policy",i).apply();}
- }).show();}
+ });}
  void login(){if(locked())return;
  if(prefs.contains("oauth")){stop();prefs.edit().remove("oauth").remove("client").remove("sub").apply();resetRules();toast("Сеанс завершён");return;}
  new AlertDialog.Builder(this).setTitle("Войти через ChatGPT").setMessage("Откроется auth.openai.com. Внутри чата до 8 последних обычных запросов и ответов снова передаются OpenAI для контекста. Новый чат начинает отдельную историю. Запросы к моделям расходуют доступный лимит плана или разрешённые кредиты. Вводи пароль только на странице входа. После подтверждения вернись в приложение.").setPositiveButton("Продолжить",(d,i)->launch("#login")).setNegativeButton("Отмена",null).show();}

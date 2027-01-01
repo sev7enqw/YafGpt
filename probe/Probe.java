@@ -107,6 +107,42 @@ public class Probe extends Activity {
         ui(()->{desk.resetRules();return true;});
         if(local.getBoolean("allow/projectContext",false))throw new IOException("revoke");
         Log.i("YafTest","PASS model selection, Auto write, revoke");
+        try(InputStream in=getAssets().open("demo.zip");OutputStream out=openFileOutput("demo.zip",MODE_PRIVATE)){
+            Workspace.copy(in,out,Workspace.MAX);
+        }
+        Uri attachment=DocumentsContract.buildDocumentUri(auth(),"demo.zip");
+        ui(()->{
+            desk.input.setText("Проверь этот архив");
+            desk.autoMode(true);
+            desk.onActivityResult(72,RESULT_OK,new Intent().setData(attachment));
+            return true;
+        });
+        for(int i=0;i<200&&ui(()->desk.chat.attachments.copying);i++)Thread.sleep(300);
+        String path=ui(()->desk.chat.attachments.paths.get(0));
+        if(!path.endsWith("demo.zip")||ArchiveInfo.inspect(Inbox.file(w,path)).getInt("entries")<1)throw new IOException("attachment integrity");
+        Thread.sleep(2000);renderFixture(desk,"attachment.png");
+        android.graphics.Bitmap thumb=PagePreview.render(new File(getFilesDir(),"attachment.png"),1);
+        if(thumb.getWidth()<=0||thumb.getHeight()>1280)throw new IOException("preview");
+        thumb.recycle();
+        Log.i("YafTest","PASS local attachment image preview");
+        String target="probe"+System.nanoTime();
+        ui(()->{
+            desk.chat.switchTo(other);
+            if(!desk.chat.attachments.paths.isEmpty())throw new IOException("cross thread attachment");
+            desk.chat.switchTo(id);
+            if(!desk.chat.attachments.paths.contains(path))throw new IOException("missing attachment draft");
+            desk.chat.attachments.paths.clear();desk.chat.attachments.save();
+            desk.submit("/unpack "+path+"\n"+target);
+            return true;
+        });
+        for(int i=0;i<240;i++){
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(new File(w.root.toFile(),target+"/main.js").exists()&&!Engine.busy)break;
+            Thread.sleep(500);
+        }
+        if(w.read(target+"/main.js").isEmpty())throw new IOException("archive execution");
+        ui(()->{desk.resetRules();return true;});
+        Log.i("YafTest","PASS content URI attachment, verified ZIP, thread isolation, restore and Auto unpack through Engine");
         Log.i("YafTest","PASS Desk submit, persisted feed, new chat and restored draft");
     }
     public void onCreate(Bundle b){
@@ -313,6 +349,9 @@ public class Probe extends Activity {
         public String getType(Uri u){return "video/mp4";}
         public Cursor query(Uri u,String[] p,String w,String[] a,String order){
             MatrixCursor c=new MatrixCursor(p);
+            if(p.length==2&&"demo.zip".equals(u.getLastPathSegment())){
+                c.addRow(new Object[]{"demo.zip",new File(getContext().getFilesDir(),"demo.zip").length()});return c;
+            }
             for(String n:new String[]{"a.mp4","b.mp4","c.mp4","demo.zip"})c.addRow(new Object[]{n,n,n.endsWith("zip")?"application/zip":"video/mp4"});
             return c;
         }
