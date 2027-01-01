@@ -25,12 +25,35 @@ final class Versions {
         if(files!=null)for(String id:files)if(id.matches("[0-9]{13}-[a-f0-9]{64}"))ids.add(id);
         ids.sort(Collections.reverseOrder());return ids;
     }
+    static final long PROJECT_LIMIT=32L<<20;
+    // Never evict another file's recovery point to make a write succeed.
+    static void reserve(Path project,long bytes,long limit)throws IOException{
+        if(bytes>limit)throw new IOException("snapshot quota");
+        if(!java.nio.file.Files.exists(project))return;
+        if(java.nio.file.Files.isSymbolicLink(project))throw new IOException("link");
+        int count=0;
+        try(java.util.stream.Stream<Path> paths=java.nio.file.Files.walk(project,2)){
+            Iterator<Path> entries=paths.iterator();
+            while(entries.hasNext()){
+                Workspace.check();
+                Path p=entries.next();
+                if(java.nio.file.Files.isSymbolicLink(p))throw new IOException("link");
+                if(java.nio.file.Files.isDirectory(p))continue;
+                bytes+=java.nio.file.Files.size(p);
+                if(bytes>limit || ++count>=4096)throw new IOException("snapshot quota");
+            }
+        }catch(UncheckedIOException e){throw e.getCause();}
+    }
     static synchronized String save(Workspace w,String name,String text)throws IOException{
         Path dir=folder(w,name);
         String hash=digest(text);
         List<String> ids=list(w,name);
         if(!ids.isEmpty()&&ids.get(0).endsWith(hash)&&read(w,name,ids.get(0)).equals(text))return ids.get(0);
-        String id=System.currentTimeMillis()+"-"+hash;
+        long time=System.currentTimeMillis();
+        if(!ids.isEmpty())time=Math.max(time,Long.parseLong(ids.get(0).substring(0,13))+1);
+        if(time>9999999999999L)throw new IOException("version clock");
+        reserve(dir.getParent(),text.getBytes("UTF-8").length,PROJECT_LIMIT);
+        String id=time+"-"+hash;
         Workspace.atomic(Workspace.safe(dir,id),text);
         if(!read(w,name,id).equals(text))throw new IOException("snapshot verification");
         for(int i=11;i<ids.size();i++)java.nio.file.Files.deleteIfExists(Workspace.safe(dir,ids.get(i)));

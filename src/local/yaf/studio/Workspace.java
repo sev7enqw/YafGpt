@@ -78,7 +78,10 @@ final class Workspace {
     }
     String undo(String name)throws IOException{return write(name,text(safe(history,name)));}
     String diff(String name)throws IOException{
-        String[] old=text(safe(history,name)).split("\n",-1), now=read(name).split("\n",-1);
+        return diffFrom(name,text(safe(history,name)));
+    }
+    String diffFrom(String name,String original)throws IOException{
+        String[] old=original.split("\n",-1), now=read(name).split("\n",-1);
         int start=0,end=0;
         while(start<Math.min(old.length,now.length)&&old[start].equals(now[start])) start++;
         while(end<Math.min(old.length,now.length)-start && old[old.length-end-1].equals(now[now.length-end-1]))end++;

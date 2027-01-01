@@ -1,3 +1,7 @@
+# Проверки 0.18.2-dev · 28
+
+На Linux прошли bash tests/check.sh, bash tests/loop.sh, python3 tests/recovery.py, bash tests/native.sh (JSON_JAR и TEST_APK указаны в инструкции передачи). В KernelChecks проверены отсутствие изменений при сравнении, лимит байтов на границе, возврат часов, сохранение и восстановление версий. Собраны assembleRelease и assembleProbe с -PagentLab. Подпись проверена apksigner, содержимое установочного ZIP сравнено с APK. Android-устройство не подключено, /dev/kvm отсутствует. Матрица A–H ниже сохраняет ограничения. В частности, маршрутизация команды из чата на телефоне не проверена.
+
 # Проверки 0.18.1-dev · 27
 
 Linux x86_64, JDK 21, SDK 35, NDK r27c. Проверены assembleProbe и assembleRelease с -PagentLab, apksigner verify, aapt dump badging, сравнение распакованного APK с подписанным. Команды для повтора из архива в 00_START_HERE.md. Сохранены выводы tests/check.sh, loop.sh, transfers.sh, web.sh, schema.py, native.sh, recovery.py в checks/Checks-0.18.1.txt. Для native.sh нужен TEST_APK с абсолютным путём к собранному APK. Тесты QuickJS используют хостовую библиотеку. Исполнение Android isolatedProcess проверяется отдельно.

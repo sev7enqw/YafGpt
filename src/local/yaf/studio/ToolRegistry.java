@@ -15,7 +15,7 @@ final class ToolRegistry {
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
         add("register_tool","path");add("tool_catalog");add("use_tool","path","input");
-        add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("restore_version","path","id");
+        add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("version_diff","path","id");add("restore_version","path","id");
         add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
@@ -63,7 +63,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -90,7 +90,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("tool_catalog|index|yaf|versions|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         projectObservation=false;
@@ -116,7 +116,7 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|restore_version"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version"))throw new Cloud.Issue("Только локальный проект.");
         if(name.matches("use_tool|register_tool")){
             try{
                 YafTools t=new YafTools(w,arg);
@@ -232,6 +232,7 @@ final class ToolRegistry {
             case "tool_catalog":return YafTools.catalog(w);
             case "index":try(YafIndex index=new YafIndex(e)){return index.refresh(w,e.job.project,arg);}
             case "checkpoint":return Versions.save(w,arg,w.read(arg));
+            case "version_diff":return w.diffFrom(arg,Versions.read(w,arg,a.getString("id")));
             case "versions":return new JSONArray(Versions.list(w,arg)).toString();
             case "restore_version":return w.write(arg,Versions.read(w,arg,a.getString("id")));
             case "handlers":return AppReport.candidates(e,arg).toString();

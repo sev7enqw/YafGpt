@@ -35,6 +35,16 @@ public class KernelChecks {
         w.write(path,"first");w.write(path,"second");
         String id=Versions.list(w,path).get(0);
         check(Versions.read(w,path,id).equals("first"));
+        String diff=w.diffFrom(path,Versions.read(w,path,id));
+        check(diff.contains("-first")&&diff.contains("+second")&&w.read(path).equals("second"));
+        java.nio.file.Path project=Versions.folder(w,path).getParent();
+        denied(()->Versions.reserve(project,1,5));
+        Versions.reserve(project,1,6);
+        String future="9000000000000-"+Versions.digest("later");
+        Workspace.atomic(Versions.folder(w,path).resolve(future),"later");
+        String next=Versions.save(w,path,"newer");
+        check(next.compareTo(future)>0&&next.equals(Versions.list(w,path).get(0)));
+        System.out.println("PASS non-mutating version diff, quota boundary, clock rollback");
         w.write(path,Versions.read(w,path,id));check(w.read(path).equals("first"));
         denied(()->Versions.read(w,path,"../id"));
         denied(()->Versions.read(new Workspace(home,"Other"),path,id));
