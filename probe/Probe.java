@@ -320,6 +320,32 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("apk".equals(getIntent().getStringExtra("suite"))){
+                    File temp=java.nio.file.Files.createTempDirectory(getCacheDir().toPath(),"apk-test").toFile();
+                    try{
+                        Workspace w=new Workspace(temp,"App");
+                        java.nio.file.Files.copy(new File(getApplicationInfo().publicSourceDir).toPath(),w.root.resolve("base.apk"));
+                        JSONObject query=new JSONObject().put("query",".png").put("offset","0");
+                        String list=ApkResources.run(w,"apk_list","base.apk",query,ApkTools::image);
+                        String entry=new JSONObject(list).getJSONArray("resources").getJSONObject(0).getString("entry");
+                        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(24,24,android.graphics.Bitmap.Config.ARGB_8888);
+                        bitmap.eraseColor(0xff226688);
+                        try(OutputStream out=new FileOutputStream(w.root.resolve("blue.png").toFile())){
+                            if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("png");
+                        }finally{bitmap.recycle();}
+                        JSONObject params=new JSONObject().put("entry",entry).put("source","blue.png").put("destination","new.apk");
+                        ApkResources.run(w,"apk_customize","base.apk",params,ApkTools::image);
+                        ApkResources.run(w,"apk_extract","new.apk",params.put("destination","test.png"),ApkTools::image);
+                        if(!java.util.Arrays.equals(java.nio.file.Files.readAllBytes(w.root.resolve("test.png")),
+                            java.nio.file.Files.readAllBytes(w.root.resolve("blue.png"))))throw new IOException("readback");
+                        Log.i("YafTest","PASS APK resource copy");
+                    }finally{
+                        try(java.util.stream.Stream<java.nio.file.Path> paths=java.nio.file.Files.walk(temp.toPath())){
+                            paths.sorted(java.util.Comparator.reverseOrder()).forEach(path->path.toFile().delete());
+                        }
+                    }
+                    return;
+                }
                 if("agent".equals(getIntent().getStringExtra("suite"))){recoveryTest();return;}
                 if("wasm".equals(getIntent().getStringExtra("suite"))){
                     byte[] module=android.util.Base64.decode("AGFzbQEAAAABBQFgAAF/AwIBAAcHAQNydW4AAAoJAQcAQQZBB2wL",android.util.Base64.DEFAULT);

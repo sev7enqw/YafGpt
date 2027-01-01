@@ -1,3 +1,26 @@
+# 0.24.0-dev · 41 · ресурсы APK
+
+JDK 21, SDK 35, build-tools 35.0.0, NDK r27c. Для повторения из корня проекта
+
+```bash
+./gradlew -PcustomizerInstall -PagentLab assembleDebug assembleProbe assembleRelease
+bash tests/check.sh
+bash tests/loop.sh
+bash tests/apk.sh build/outputs/apk/debug/YafGptStudio-debug.apk
+```
+
+В переменной TEST_FONT можно передать путь к локальному TTF. Проверены инвентаризация, извлечение шрифта, JSON и PNG, замена PNG и темы, контроль DEX и таблицы ресурсов, отказ для неверной замены, отмены и перезаписи. Два архива прошли zipalign и apksigner с временным тестовым ключом, созданным на компьютере. В полном APK Studio заменён res/drawable-hdpi-v4/ic_call_answer.png. Тест использует ImageIO на JVM.
+
+Отдельный прогон на Android для проверки BitmapFactory и Android ZIP пока не выполнен
+
+```bash
+adb install -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite apk
+adb logcat -d -s YafTest
+```
+
+Ожидается PASS APK resource copy. Для проверки UI отдельно выполнить сценарий из README, отказать в разрешении, затем проверить импорт, экспорт, split-часть и повторное открытие результата.
+
 # 0.23.0-dev · 40 · проверка интеграции
 
 Среда Linux x86_64, JDK 21, Gradle 8.10.2, AGP 8.8.2, Android SDK 35, NDK r27c, CMake 3.31.6, Ninja. Сборка с локальным кешем Gradle. Для сокращённого NDK отработал резервный путь через NDK Clang с Android sysroot. Обычная сборка с полным NDK использует штатный toolchain. При воспроизведении задайте JAVA_HOME, ANDROID_HOME, ANDROID_NDK_HOME, JSON_JAR для org.json 20250107, добавьте CMake и Ninja в PATH.
