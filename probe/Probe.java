@@ -148,6 +148,34 @@ public class Probe extends Activity {
     static volatile boolean background;
     static final String BODY="Verified document 137";
     protected void onPause(){super.onPause();background=true;}
+    void agentTest()throws Exception{
+        SharedPreferences p=getSharedPreferences("studio",0);
+        if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
+        String project="Agent"+System.currentTimeMillis();
+        p.edit().putString("project",project).remove("tree").putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        background=false;
+        Workspace inputs=new Workspace(getFilesDir(),project);
+        inputs.write("left.csv","5,10,2");
+        inputs.write("right.csv","8,17");
+        String task="Обработай данные обоих CSV и сохрани сумму";
+        startForegroundService(new Intent(this,Scripted.class).putExtra("task",task));
+        boolean switched=false;
+        for(int i=0;i<800;i++){
+            Thread.sleep(500);
+            if(!switched&&Engine.busy){
+                ui(()->{startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));return true;});
+                switched=true;
+            }
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(switched&&!Engine.busy)break;
+        }
+        Log.i("YafTest",Engine.history());
+        if(!switched||!background||!Engine.history().contains("AGENT COMPLETE"))throw new IOException("unfinished");
+        Workspace w=new Workspace(getFilesDir(),project);
+        if(!w.read("sum.txt").trim().equals("42")||w.files().size()!=4)throw new IOException("unexpected output");
+        Log.i("YafTest","PASS background agent: scripted model, batch, reconnect, saved program, isolated QuickJS, output 42");
+    }
+
     void webTest()throws Exception{
         SharedPreferences p=getSharedPreferences("studio",0);
         if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
@@ -184,6 +212,7 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("agent".equals(getIntent().getStringExtra("suite"))){agentTest();return;}
                 if("web".equals(getIntent().getStringExtra("suite"))){webTest();return;}
                 if("chat".equals(getIntent().getStringExtra("suite"))){chatTest();return;}
                 if("diagnostics".equals(getIntent().getStringExtra("suite"))){
@@ -359,8 +388,37 @@ public class Probe extends Activity {
             }
             throw new IOException("wrong observation");
         }
+        int agentStep;
+        JSONArray agentTurn(JSONArray history,JSONArray tools)throws Exception{
+            int n=agentStep++;
+            if(n==0){
+                for(int i=0;i<240&&!background;i++)Thread.sleep(500);
+                if(!background||!tools.toString().contains("androidApi")||!tools.toString().contains("apply_program"))throw new IOException("runtime");
+                return call(1,"environment").put(call(2,"tree").getJSONObject(0));
+            }
+            JSONObject out=new JSONObject(history.getJSONObject(history.length()-1).getString("output"));
+            String value=out.optString("result");
+            if(!out.optBoolean("ok"))throw new Cloud.Issue("Probe error "+out);
+            switch(n){
+                case 1:
+                    if(!value.contains("left.csv")||!value.contains("right.csv"))break;
+                    return call(3,"write","path","tools/sum.js","text","print(Object.values(input).join(',').split(',').map(Number).reduce((a,b)=>a+b,0))");
+                case 2:throw new java.net.ConnectException("test");
+                case 3:return call(4,"programs");
+                case 4:
+                    if(!value.contains("tools/sum.js"))break;
+                    return call(5,"apply_program","program","tools/sum.js","paths","left.csv|right.csv","destination","sum.txt");
+                case 5:return call(6,"read","path","sum.txt");
+                case 6:
+                    if(!value.trim().equals("42"))break;
+                    return new JSONArray().put(new JSONObject().put("type","message").put("content",
+                        new JSONArray().put(new JSONObject().put("text","AGENT COMPLETE"))));
+            }
+            throw new IOException("unexpected result");
+        }
         AgentOrchestrator.Provider provider(){
             return (model,history,tools)->{
+                if(job.request.contains("обоих CSV"))return agentTurn(history,tools);
                 int n=history.length()/2;
                 if(job.request.contains("материалы Quarterly"))return webTurn(n,history);
                 if(!job.work.isEmpty()){

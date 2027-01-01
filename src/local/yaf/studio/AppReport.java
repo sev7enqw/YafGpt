@@ -27,6 +27,30 @@ final class AppReport {
         }
         return false;
     }
+    // Query declared, currently visible receivers without passing any user data or launching an activity.
+    static JSONObject candidates(Context c,String raw)throws JSONException{
+        String mime=AppFacts.mime(raw);
+        Uri sample=Uri.parse("content://"+c.getPackageName()+".exports/sample");
+        JSONObject grouped=new JSONObject();
+        String[] actions={Intent.ACTION_VIEW,Intent.ACTION_EDIT,Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE};
+        PackageManager pm=c.getPackageManager();
+        for(String action:actions){
+            Intent query=new Intent(action);
+            if(action.equals(Intent.ACTION_VIEW)||action.equals(Intent.ACTION_EDIT))query.setDataAndType(sample,mime);
+            else query.setType(mime);
+            Set<String> packages=new TreeSet<>();
+            for(ResolveInfo match:pm.queryIntentActivities(query,PackageManager.MATCH_DEFAULT_ONLY)){
+                ActivityInfo info=match.activityInfo;
+                if(info==null||!info.enabled||!info.exported||!info.applicationInfo.enabled)continue;
+                if(info.permission!=null&&c.checkSelfPermission(info.permission)!=PackageManager.PERMISSION_GRANTED)continue;
+                if(AppFacts.packageId(info.packageName))packages.add(info.packageName);
+                if(packages.size()==24)break;
+            }
+            grouped.put(action,new JSONArray(packages));
+        }
+        return new JSONObject().put("mime",mime).put("visibleHandlers",grouped)
+            .put("scope","up to 24 visible packages per UI action, no launch, no transfer or background API implied");
+    }
     static JSONObject handles(Context c,String pkg,String raw)throws JSONException{
         String mime=AppFacts.mime(raw);
         Uri placeholder=Uri.parse("content://"+c.getPackageName()+".exports/sample");

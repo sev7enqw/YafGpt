@@ -31,6 +31,16 @@ class Files {
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
+ String bring(Workspace w,String source)throws Exception{
+    Uri src=scan("/import_file").get(source);
+    if(src==null)throw new Cloud.Issue("Документ не найден в подключённой папке.");
+    e.broker.scope();
+    try(InputStream in=cr.openInputStream(src)){
+        String name=source.substring(source.lastIndexOf('/')+1);
+        String path=Transfers.save(w,in,name,-1,(n,total)->e.guard());
+        return "Проверена копия • "+Inbox.local(e,w,"file_info",path,"","");
+    }catch(Transfers.Problem ex){throw new Cloud.Issue(ex.getMessage());}
+ }
  String importText(Workspace workspace,String source,String dest)throws Exception{
     Uri src=scan("/import_text").get(source);
     if(src==null)throw new Cloud.Issue("Нет такого документа в подключённой папке.");

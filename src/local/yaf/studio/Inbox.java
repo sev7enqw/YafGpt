@@ -64,6 +64,20 @@ final class Inbox {
         catch(Cloud.Issue ex){throw ex;}
         catch(IOException ex){e.guard();throw new Cloud.Issue("Файл не получен. Проверь доступность сервера и ссылку • "+ex.getClass().getSimpleName());}
     }
+    static String export(Engine e,Workspace w,String path)throws Exception{
+        File f=file(w,path);
+        if(f.length()==0||f.length()>Transfers.MAX)throw new Cloud.Issue("Нужен непустой файл до 128 МиБ.");
+        java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new FileInputStream(f)){
+            byte[] buf=new byte[65536];int n;
+            while((n=in.read(buf))!=-1){e.guard();hash.update(buf,0,n);}
+        }
+        e.broker.scope();
+        Uri uri=Artifacts.publishCopy(e,e.getContentResolver(),MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            Environment.DIRECTORY_DOWNLOADS+"/YafGpt",Transfers.clean(f.getName()),mime(f),f,hash.digest());
+        Artifacts.remember(e,uri,mime(f));
+        return "Сохранено и проверено • Download/YafGpt • "+path+" • "+f.length()+" Б";
+    }
     static String local(Engine e,Workspace w,String tool,String path,String second,String third)throws Exception{
         if(tool.equals("movie")){
             String[] paths=path.split("[|]",-1);

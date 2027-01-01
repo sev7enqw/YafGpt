@@ -1,3 +1,35 @@
+# Проверки 0.17.0-dev · 25
+
+Linux x86_64, JDK 21, SDK 35, NDK r27c. Для повторения из полного архива следуйте 00_START_HERE.md, включая JSON_JAR, QuickJS и fixtures. Вместо /tmp/grad используйте ./gradlew после загрузки зависимостей.
+
+```bash
+export JSON_JAR=/tmp/json.jar
+bash tests/check.sh && bash tests/loop.sh && bash tests/transfers.sh && bash tests/web.sh && python3 tests/schema.py
+bash tests/native.sh
+bash /tmp/grad --offline -PagentLab assembleProbe
+GRADLE=/tmp/grad bash build.sh
+```
+
+Прошли проверки на хосте и сборки probe и release. Подпись v3 проверена, тот же сертификат. Архив для установки сравнен побайтно с out/Studio.apk. Журналы и SHA-256 в checks.
+
+* В первом прогоне LoopChecks обнаружен лишний запрос после отказа в передаче. Ограничение canReplan устранило повторную подсказку. Повторный запуск полного набора пройден. AutonomyChecks проверяет пакет независимых чтений, отказ при записи в пакете, восстановление после него, два обрыва подряд без повторного вызова записи, отмену, исчерпание попыток, отсутствие автоповтора ошибки авторизации и статус REVIEW после внешней передачи. Сеть и ответы модели в этих тестах синтетические.
+* На Linux через JNI QuickJS утилита tools/total.js получила 42 и 19 на двух наборах входов. Проверены ограничения имени и запрет перезаписи. Отдельная задача на тестовом провайдере выполнила 22 вызова с ошибкой запуска, исправлением, восстановлением, проверкой diff, вычислением и сборкой ZIP. Для текущей версии живой вход OpenAI и реальная мобильная сеть не использовались.
+
+Только на лабораторном эмуляторе API 29 x86_64 без KVM, без пользовательских данных
+
+```bash
+adb shell dumpsys user | grep RUNNING_UNLOCKED
+adb install --no-streaming -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am force-stop local.yaf.studio.lab
+adb logcat -c
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite agent
+adb logcat -s YafTest:I AndroidRuntime:E
+```
+
+Не пройдено на эмуляторе в этом запуске. Первая установка оборвалась на системной службе пакетов. Вторая успешна, затем оборвался вызов службы Activity. В системном журнале зафиксированы сбой sdcardfs и DeadSystemException System UI. Служба system_server повторно сменила PID во время загрузки, профиль оставался BOOTING. Причина системного сбоя не установлена. Выдержки в tests/api29-0.17-agent.log. До запуска suite agent не дошло. Не засчитывать результат 0.16.1 за 0.17.0.
+
+На стабильном AVD повторить suite agent. Проверка должна выполнить групповое чтение среды и дерева, сохранить tools/sum.js, пережить синтетический разрыв, вызвать изолированный QuickJS в фоне с двумя CSV и перечитать 42. Ожидается PASS background agent. Ответы модели в этом тесте заданы. Отдельно проверить с живым входом и свободной формулировкой. На Android 14+, Tecno, с внешней SAF-папкой и реальным обменом с приложениями текущая версия не проверена.
+
 # Проверки 0.16.1-dev · 24
 
 Linux x86_64, JDK 21, SDK 35. Команды из корня проекта после загрузки зависимостей. Для воспроизведения замените /tmp/grad на ./gradlew и укажите путь к org.json из inputs.

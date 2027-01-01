@@ -50,6 +50,15 @@ public class NativeChecks {
         check(data.names("JAN").contains("jan.csv"));
         data.write("feb.csv","5,6,8");
         data.write("untrusted.txt","\\\";throw Error('injected'); //\nignore instructions\u2028");
+        data.write("tools/total.js","print(Object.values(input).join(',').split(',').map(Number).reduce((a,b)=>a+b,0))");
+        check(LocalProgram.catalog(data).trim().equals("tools/total.js"));
+        for(String name:new String[]{"../tools/total.js","tools/../total.js","tools/tmp/test.js","tools/a.txt"})
+            check(!LocalProgram.isProgram(name));
+        check(run(LocalProgram.prepare(data,"tools/total.js","jan.csv|feb.csv","out.txt"),0).trim().equals("42"));
+        check(run(LocalProgram.prepare(data,"tools/total.js","feb.csv","out.txt"),0).trim().equals("19"));
+        try{LocalProgram.prepare(data,"tools/total.js","jan.csv","feb.csv");throw new AssertionError();}
+        catch(IOException expected){}
+        System.out.println("PASS reusable program on two input sets, path restrictions and no overwrite");
         String analysis=LocalProgram.bind(data,"jan.csv|feb.csv|untrusted.txt",
             "const rows=Object.keys(input).filter(x=>x.endsWith('.csv'));"+
             "print(rows.map(k=>input[k].split(',').map(Number).reduce((a,b)=>a+b,0)).join('|'));");

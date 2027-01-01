@@ -11,6 +11,8 @@ final class ToolRegistry {
     ToolRegistry(Engine engine)throws Exception{
         e=engine;
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
+        add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
+        add("import_file","source");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
         add("web_search","query");add("web_read","url");add("web_find","page","query");
         add("web_follow","link");add("web_download","link");add("web_get","url","filter");add("web_save","page","path");
@@ -43,13 +45,21 @@ final class ToolRegistry {
             .put("mode",new String[]{"read","confirm","extended"}[e.prefs.getInt("policy",1)])
             .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, no network");
     }
+    String context()throws JSONException{
+        if(!e.job.work.isEmpty())return "Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.";
+        String label="Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF");
+        if(AutoPolicy.share(e.prefs.getInt("policy",1),e.remote,e.prefs.getBoolean("allow/projectContext",false),"environment")){
+            label+=". Current runtime: "+environment();
+        }
+        return label;
+    }
     JSONArray schemas()throws JSONException{
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("import_text|copy|jpg|mute|join|zip"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -61,7 +71,7 @@ final class ToolRegistry {
             list.put(new JSONObject().put("type","function").put("name",t.getKey()).put("parameters",schema).put("strict",true));
         }
         return new JSONArray().put(new JSONObject().put("type","namespace").put("name","studio")
-            .put("description",!e.job.work.isEmpty()?"Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.":"Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF")).put("tools",list));
+            .put("description",context()).put("tools",list));
     }
     JSONObject parse(String op,String arg)throws Exception{
         String[] fields=tools.get(op);
@@ -73,7 +83,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         String[] keys=tools.get(name);
@@ -96,6 +106,8 @@ final class ToolRegistry {
                 throw new Cloud.Issue("Проверь дерево, путь, точность фрагмента и размер данных. Причина • "+ex.getClass().getSimpleName());
             }
         }
+        if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
+        if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
         if(name.startsWith("web_")){
             if(web==null)web=new WebTools(e,w);
             return web.invoke(name,arg,keys.length>1?a.getString(keys[1]):"");
@@ -135,6 +147,12 @@ final class ToolRegistry {
             if(Workspace.safe(w.root,target).toFile().exists())throw new Cloud.Issue("Выбери новое имя файла.");
             detail="Входные файлы QuickJS • "+arg+"\nНовый файл проекта • "+target+"\n"+a.getString("code");
         }
+        String prepared=null;
+        if(name.equals("apply_program")){
+            try{prepared=LocalProgram.prepare(w,arg,a.getString("paths"),a.getString("destination"));}
+            catch(java.io.IOException ex){throw new Cloud.Issue("Нужны tools/имя.js, до 8 текстовых входов, новый путь и до 128 КиБ вместе с кодом.");}
+            detail="Запуск QuickJS • "+detail+"\n"+w.read(arg);
+        }
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
         boolean appQuery=name.equals("inspect")||name.equals("app_support");
@@ -143,19 +161,22 @@ final class ToolRegistry {
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
-        if(name.equals("transform")){
-            LocalProgram.Result output=Sandbox.execute(e,LocalProgram.bind(w,arg,a.getString("code")));
+        if(name.equals("transform")||name.equals("apply_program")){
+            LocalProgram.Result output=Sandbox.execute(e,prepared!=null?prepared:LocalProgram.bind(w,arg,a.getString("code")));
             e.guard();
             e.record("QuickJS • exit "+output.code+" • "+output.millis+" мс");
             if(output.code!=0)throw new Cloud.Issue("QuickJS • exit "+output.code+". Файл не создан.");
             if(output.text.isEmpty())throw new Cloud.Issue("Нет вывода print(). Файл не создан.");
             e.store.begin(e.job.id,name+" "+call);
-            return output.save(w,a.getString("destination"));
+            String path=a.getString("destination");
+            String report=output.save(w,path);
+            if(!w.read(path).equals(output.text))throw new Cloud.Issue("Копия не совпадает с выводом.");
+            return report+"\nПроверено чтением • "+path;
         }
         if(e.job.scope.isEmpty()){
             if(name.equals("list")||name.equals("find"))return w.names(arg);
@@ -163,13 +184,17 @@ final class ToolRegistry {
                 e.store.begin(e.job.id,name+" "+call);
                 return w.write("notes/"+call+".txt",arg);
             }
-            if(name.matches("import_text|copy|jpg|mute|join|zip"))
+            if(name.matches("import_file|import_text|copy|jpg|mute|join|zip"))
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
         if(name.equals("file_info")||name.matches("archive_info|unpack|movie")&&(arg.startsWith("inbox/")||e.job.scope.isEmpty()))
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
         switch(name){
+            case "handlers":return AppReport.candidates(e,arg).toString();
+            case "programs":return LocalProgram.catalog(w);
+            case "import_file":return new Files(e).bring(w,arg);
+            case "export_file":return Inbox.export(e,w,arg);
             case "archive_info":return new Files(e).inspectArchive(arg);
             case "environment":return environment().toString(2);
             case "import_text":return new Files(e).importText(w,arg,a.getString("destination"));

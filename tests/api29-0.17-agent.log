@@ -1,0 +1,11 @@
+build/outputs/apk/probe/YafGptStudio-probe.apk: 1 file pushed, 0 skipped. 1.2 MB/s (16731939 bytes in 13.622s)
+Performing Push Install
+cmd: Failure calling service package: Broken pipe (32)
+build/outputs/apk/probe/YafGptStudio-probe.apk: 1 file pushed, 0 skipped. 4.4 MB/s (16731939 bytes in 3.617s)
+Performing Push Install
+Success
+cmd: Failure calling service activity: Broken pipe (32)
+01-01 10:00:03.137  3554  3554 F DEBUG   : Abort message: 'failed to sdcardfs_setup'
+01-01 10:02:04.015  3200  3200 E AndroidRuntime: Process: com.android.systemui, PID: 3200
+01-01 10:02:04.015  3200  3200 E AndroidRuntime: DeadSystemException: The system died; earlier logs will point to the root cause
+After install system_server pid changed 2996 -> 4002 -> 4983. User state BOOTING. No PASS for suite agent.

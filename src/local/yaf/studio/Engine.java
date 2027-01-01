@@ -214,6 +214,7 @@ public class Engine extends Service {
         return response;
     }){
         boolean privateTask(){return scoped;}
+        int retryBudget(){return remote?0:3;}
         int turnLimit(){return scoped?TaskSpace.TURNS:super.turnLimit();}
         void outcome(String status){modelOutcome=status;}
         boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
@@ -225,7 +226,10 @@ public class Engine extends Service {
             }
         }
         JSONArray schemas()throws Exception{return tools.schemas();}
-        String invoke(String name,JSONObject args)throws Exception{return tools.invoke(name,args);}
+        String invoke(String name,JSONObject args)throws Exception{
+            try{return tools.invoke(name,args);}
+            finally{if(!off&&live==Engine.this&&name.matches("movie|join|mute"))foreground(false);}
+        }
         void guard()throws InterruptedException{Engine.this.guard();}
         void record(String msg){Engine.this.record(msg);}
         void plan(String text){currentPlan=text;message("План\n"+text);}

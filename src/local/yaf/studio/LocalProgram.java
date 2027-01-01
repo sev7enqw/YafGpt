@@ -26,6 +26,22 @@ final class LocalProgram {
             return workspace.write(path,text);
         }
     }
+    static boolean isProgram(String path){
+        return path.matches("tools/[\\p{L}0-9_-]{1,60}\\.js");
+    }
+    static String catalog(Workspace w)throws IOException{
+        StringBuilder out=new StringBuilder();
+        for(String name:w.files()){
+            if(!isProgram(name))continue;
+            if(out.length()>3000){out.append("…");break;}
+            out.append(name).append('\n');
+        }
+        return out.length()==0?"Утилит в tools/ пока нет.":out.toString();
+    }
+    static String prepare(Workspace w,String program,String inputs,String destination)throws IOException{
+        if(!isProgram(program)||Workspace.safe(w.root,destination).toFile().exists())throw new IOException("path");
+        return bind(w,inputs,w.read(program));
+    }
     static String literal(String text){
         StringBuilder out=new StringBuilder("\"");
         for(int i=0;i<text.length();i++){

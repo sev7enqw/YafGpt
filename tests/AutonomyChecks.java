@@ -1,0 +1,70 @@
+package local.yaf.studio;
+
+import org.json.*;
+import java.util.*;
+
+public class AutonomyChecks {
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    static JSONArray answer()throws Exception{return new JSONArray("[{type:message,content:[{text:'end'}]}]");}
+    static JSONArray calls(int start,String... names)throws Exception{
+        JSONArray list=new JSONArray();
+        for(String name:names)list.put(LoopChecks.call(start++,name,"{}").getJSONObject(0));
+        return list;
+    }
+    static class Test extends AgentOrchestrator {
+        List<String> events=new ArrayList<>();
+        String saved,status;
+        int delays;
+        Test(String checkpoint,Provider provider){super("fixture",checkpoint,provider);}
+        int retryBudget(){return 3;}
+        void retryDelay(int n){delays++;}
+        void guard()throws InterruptedException{}
+        void record(String s){}
+        void state(String s){}
+        void outcome(String s){status=s;}
+        void save(String s){saved=s;}
+        JSONArray schemas()throws Exception{return new JSONArray("[{tools:[{name:environment}]}]");}
+        boolean share(String n,String s){return true;}
+        String invoke(String name,JSONObject args)throws Exception{
+            events.add(name);
+            if(name.equals("broken"))throw new Failure("failed");
+            return name;
+        }
+    }
+    public static void main(String[] args)throws Exception{
+        int[] step={0};
+        Test test=new Test(null,(m,h,t)->{
+            switch(step[0]++){
+                case 0:return calls(0,"tree","read","file_info");
+                case 1:check(h.length()==7);return calls(3,"write");
+                case 2:throw new java.net.ConnectException();
+                case 3:throw new java.io.EOFException();
+                case 4:check(h.length()==9);return calls(4,"broken");
+                case 5:return answer();
+                case 6:check(h.getJSONObject(h.length()-1).optString("role").equals("developer"));return calls(5,"diff");
+                default:return answer();
+            }
+        });
+        test.run("do work");
+        check(test.events.equals(Arrays.asList("tree","read","file_info","write","broken","diff"))&&test.delays==2&&test.status.equals("COMPLETED"));
+        Test bad=new Test(null,(m,h,t)->{
+            if(h.length()==1)return calls(1,"write","read");
+            check(LoopChecks.last(h).getBoolean("notDispatched"));
+            throw new java.net.UnknownHostException();
+        });
+        try{bad.run("do work");throw new AssertionError();}
+        catch(java.net.UnknownHostException expected){check(bad.events.isEmpty()&&bad.delays==3);}
+        Test restored=new Test(bad.saved,(m,h,t)->h.length()==5?calls(3,"write"):answer());
+        restored.run("continue");
+        check(restored.events.equals(Collections.singletonList("write")));
+        Test handoff=new Test(null,(m,h,t)->h.length()==1?calls(1,"share_text"):answer());
+        check(handoff.run("publish").contains("не проверен")&&handoff.status.equals("REVIEW")&&handoff.events.size()==1);
+        Test auth=new Test(null,(m,h,t)->{throw new AgentOrchestrator.Failure("401");});
+        try{auth.run("test");throw new AssertionError();}catch(AgentOrchestrator.Failure expected){check(auth.delays==0);}
+        Test stopped=new Test(null,(m,h,t)->{throw new java.net.ConnectException();}){
+            void guard()throws InterruptedException{if(delays>0)throw new InterruptedException();}
+        };
+        try{stopped.run("cancel");throw new AssertionError();}catch(InterruptedException expected){check(stopped.delays==1);}
+        System.out.println("PASS batch reads, grouped write refusal, restart, retry without repeat, cancellation, fallback, auth, UI handoff review");
+    }
+}
