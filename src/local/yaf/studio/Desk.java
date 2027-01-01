@@ -117,7 +117,7 @@ public class Desk extends Activity {
                 if(files.length==0){toast("Проект пуст. Создай файл в редакторе или попроси агента.");return;}
                 new AlertDialog.Builder(this).setTitle(project+"  ·  "+files.length).setItems(files,(dialog,index)->{
                     String path=files[index];
-                    String[] actions=path.endsWith(".js")?new String[]{"Открыть в редакторе","Изменения","Запустить QuickJS"}:new String[]{"Открыть в редакторе","Изменения"};
+                    String[] actions=(path.endsWith(".js")||path.toLowerCase(java.util.Locale.ROOT).endsWith(".py"))?new String[]{"Открыть в редакторе","Изменения","Запустить"}:new String[]{"Открыть в редакторе","Изменения"};
                     new AlertDialog.Builder(this).setTitle(path).setItems(actions,(box,i)->{
                         if(!project.equals(prefs.getString("project","Studio")))return;
                         if(i==1){launch("/diff "+path);return;}
@@ -140,7 +140,7 @@ public class Desk extends Activity {
     }).start();
  }
  void editorPage(LinearLayout page){
-    text(page,"QUICKJS   /   ЛОКАЛЬНЫЙ РЕДАКТОР",12,ACC);
+    text(page,"JS + PY   /   ЛОКАЛЬНЫЙ РЕДАКТОР",12,ACC);
     file=new EditText(this);file.setSingleLine();file.setText("main.js");add(page,file);
     editor=new EditText(this);editor.setMinLines(9);editor.setMaxLines(18);
     editor.setTypeface(Typeface.MONOSPACE);editor.setTextSize(15);editor.setGravity(Gravity.TOP);
@@ -168,11 +168,11 @@ public class Desk extends Activity {
         }).start();
     });
     button(ops,"Сохранить",v->launch("/write "+file.getText()+"\n"+editor.getText()));
-    accent(button(ops,"Запуск",v->launch("/js "+editor.getText())));
+    accent(button(ops,"Запуск",v->launch((file.getText().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".py")?"/py ":"/js ")+editor.getText())));
     LinearLayout versions=row(page);
     button(versions,"Изменения",v->launch("/diff "+file.getText()));
     button(versions,"Откатить",v->launch("/undo "+file.getText()));
-    text(page,"Запуск выполняет текст редактора. print() выводит результат. Сеть и файлы недоступны. Лимит движка 24 МиБ, до 6 секунд.",13,MUTED);
+    text(page,"Запуск выполняет текст редактора. print() выводит результат. Сеть и файлы недоступны. Файл .py запускается в MicroPython (куча 4 МиБ), .js в QuickJS (24 МиБ).",13,MUTED);
  }
 
  java.util.List<Photos.Card> shownCards;
@@ -251,7 +251,7 @@ public class Desk extends Activity {
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});
  button(apps,"Доступ к фото",v->requestPermissions(Photos.permissions(),42));
  cards=panel(false);add(body,cards);
- text(pages[3],"YafOS  /  QuickJS",16,ACC);
+ text(pages[3],"YafOS  /  JS + Python",16,ACC);
  EditText command=new EditText(this);
  command.setHint("ls /work");command.setSingleLine(true);command.setTypeface(Typeface.MONOSPACE);
  command.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
@@ -281,7 +281,7 @@ public class Desk extends Activity {
  LinearLayout shortcuts=row(pages[3]);
  for(String s:new String[]{"help","ls /","env"})button(shortcuts,s,v->{command.setText(s);execute.run();});
  button(pages[3],"Yaf Tools · локальные формы",v->ToolForm.choose(this));
- button(pages[3],"Нагрузка QuickJS",v->chat.sheet("Профиль для YafOS run",new String[]{"Экономичный","Сбалансированный","Производительность"},i->{
+ button(pages[3],"Нагрузка YafOS",v->chat.sheet("Профиль для YafOS run",new String[]{"Экономичный","Сбалансированный","Производительность"},i->{
     prefs.edit().putInt("yafMode",i).apply();toast("Профиль сохранён");
  }));
  button(pages[1],"Доступ через системные Файлы",v->{
@@ -313,8 +313,8 @@ public class Desk extends Activity {
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
  text(body,"Сохранённые только в Studio файлы исчезнут при удалении приложения или очистке данных. Чтобы оставить копию, выбери файл в «Проектах» и нажми «Поделиться».",13,MUTED);
  button(body,"Лицензии компонентов",v->{
-    String[] licenses={"QuickJS","Apache-2.0","jsoup"};
-    new AlertDialog.Builder(this).setTitle("QuickJS, AndroidX, OkHttp, Okio и jsoup").setItems(licenses,(dialog,index)->{
+    String[] licenses={"QuickJS","MicroPython","Apache-2.0","jsoup"};
+    new AlertDialog.Builder(this).setTitle("QuickJS, MicroPython, AndroidX, OkHttp, Okio и jsoup").setItems(licenses,(dialog,index)->{
         try(java.io.InputStream stream=getAssets().open("licenses/"+licenses[index]+".txt");
             java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(stream,"UTF-8"))){
             StringBuilder contents=new StringBuilder();String line;

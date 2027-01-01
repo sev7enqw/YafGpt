@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** Bind only explicitly selected UTF-8 documents as inert strings in QuickJS. */
+/** Bind only explicitly selected UTF-8 documents as inert strings in an isolated runtime. */
 final class LocalProgram {
     static final class Result {
         final int code;
@@ -27,7 +27,7 @@ final class LocalProgram {
         }
     }
     static boolean isProgram(String path){
-        return path.matches("tools/[\\p{L}0-9_-]{1,60}\\.js");
+        return path.matches("tools/[\\p{L}0-9_-]{1,60}\\.(js|py)");
     }
     static String catalog(Workspace w)throws IOException{
         StringBuilder out=new StringBuilder();
@@ -40,7 +40,7 @@ final class LocalProgram {
     }
     static String prepare(Workspace w,String program,String inputs,String destination)throws IOException{
         if(!isProgram(program)||Workspace.safe(w.root,destination).toFile().exists())throw new IOException("path");
-        return bind(w,inputs,w.read(program));
+        return bind(w,inputs,w.read(program),program.endsWith(".py"));
     }
     static String literal(String text){
         StringBuilder out=new StringBuilder("\"");
@@ -53,18 +53,22 @@ final class LocalProgram {
         return out.append('"').toString();
     }
     static String bind(Workspace workspace,String paths,String code)throws IOException{
+        return bind(workspace,paths,code,false);
+    }
+    static String bind(Workspace workspace,String paths,String code,boolean py)throws IOException{
         String[] names=paths.split("\\|",-1);
         if(names.length>8||code.trim().isEmpty())throw new IOException("inputs");
         Set<String> seen=new HashSet<>();
-        StringBuilder js=new StringBuilder("\"use strict\";const input=Object.create(null);\n");
+        StringBuilder js=new StringBuilder(py?"input={}\ninput_paths=[]\n":"\"use strict\";const input=Object.create(null);\n");
         for(String name:names){
             if(!seen.add(name))throw new IOException("duplicate input");
             Workspace.check();
+            if(py)js.append("input_paths.append(").append(LocalProgram.literal(name)).append(")\n");
             js.append("input[").append(literal(name)).append("]=")
                 .append(literal(workspace.read(name))).append(";\n");
             if(js.length()>Workspace.TEXT)throw new IOException("128 KiB");
         }
-        String program=js.append("Object.freeze(input);\n").append(code).toString();
+        String program=js.append(py?"":"Object.freeze(input);\n").append(code).toString();
         if(program.getBytes(StandardCharsets.UTF_8).length>Workspace.TEXT)throw new IOException("128 KiB");
         return program;
     }

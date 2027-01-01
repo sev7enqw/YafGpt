@@ -143,10 +143,12 @@ final class PhoneDisk {
             if(name.equals("fs_list"))return list(raw,VirtualDisk.offset(args.getString("offset")));
             if(name.equals("fs_stage"))return stage(raw,id);
             if(!name.equals("fs_run"))throw new IOException("tool");
-            LocalProgram.Result result=Sandbox.execute(e,VirtualDisk.bind(raw,program,this::open));
+            boolean py=args.getString("program").endsWith(".py");
+            String runtime=py?"MicroPython":"QuickJS";
+            LocalProgram.Result result=Sandbox.execute(e,VirtualDisk.bind(raw,program,this::open,py),py);
             e.broker.scope();
-            e.record("QuickJS • exit "+result.code+" • "+result.millis+" мс");
-            if(result.code!=0||result.text.isEmpty())throw new Cloud.Issue("QuickJS • exit "+result.code+" • нет готового файла.");
+            e.record(runtime+" • exit "+result.code+" • "+result.millis+" мс");
+            if(result.code!=0||result.text.isEmpty())throw new Cloud.Issue(runtime+" • exit "+result.code+" • нет готового файла.");
             e.store.begin(e.job.id,id);
             String report=result.save(w,dest);
             if(!result.text.equals(w.read(dest)))throw new Cloud.Issue("Результат не прошёл проверку.");

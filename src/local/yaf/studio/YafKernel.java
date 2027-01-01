@@ -62,7 +62,7 @@ final class YafKernel {
             else if(n>=8&&(b[0]&255)==137&&b[1]=='P'&&b[2]=='N'&&b[3]=='G')format="PNG";
             else if(n>=3&&(b[0]&255)==255&&(b[1]&255)==216&&(b[2]&255)==255)format="JPEG";
             else if(n>=12&&b[4]=='f'&&b[5]=='t'&&b[6]=='y'&&b[7]=='p')format="ISO BMFF";
-            else if(name.endsWith(".py"))format="Python candidate";
+            else if(name.endsWith(".py")){Workspace.text(file.toPath());format="Python candidate";runtime="MicroPython";}
             else if(name.endsWith(".js")){
                 Workspace.text(file.toPath());format="JavaScript candidate";runtime="QuickJS";
             }
@@ -71,7 +71,7 @@ final class YafKernel {
             .put("runtime",runtime).put("dependenciesChecked",false).put("executed",false);
     }
     static String help(){
-        return "pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · env · tools · versions FILE · checkpoint FILE · history\\n"+
+        return "pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
             "/work  /tools  /exports  /phone/gallery/YYYY-MM  /phone/applications  /phone/documents\\n"+
             "Команда и один аргумент. Пробелы в пути допустимы. Нет системной оболочки или подстановок.";
     }

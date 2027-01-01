@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 public final class Sandbox extends Service {
     private static native byte[] evaluate(byte[] program);
     private static native void cancel();
+    private static native byte[] python(byte[] source);
     private boolean running;
     private volatile boolean loaded;
     public IBinder onBind(Intent intent) {
@@ -18,18 +19,26 @@ public final class Sandbox extends Service {
             Messenger reply=message.replyTo;
             if(running || program==null || program.length>131072 || reply==null)return true;
             running=true;
+            boolean py=message.what==3;
+            if(py)new Handler(Looper.getMainLooper()).postDelayed(
+                ()->android.os.Process.killProcess(android.os.Process.myPid()),5000);
             new Thread(()->{
                 byte[] result;
                 try{
-                    System.loadLibrary("studio");
-                    loaded=true;
-                    result=evaluate(program);
+                    if(py){
+                        System.loadLibrary("pythonstudio");
+                        result=python(program);
+                    }else{
+                        System.loadLibrary("studio");
+                        loaded=true;
+                        result=evaluate(program);
+                    }
                 }catch(LinkageError ex){result=new byte[0];}
                 Message response=Message.obtain(null,1);
                 response.getData().putByteArray("result",result);
                 try{reply.send(response);}catch(RemoteException ignored){}
                 finally{android.os.Process.killProcess(android.os.Process.myPid());}
-            },"js").start();
+            },py?"python":"js").start();
             return true;
         });
         return new Messenger(handler).getBinder();
@@ -39,6 +48,9 @@ public final class Sandbox extends Service {
         return execute(ctx,script).report();
     }
     static LocalProgram.Result execute(Context ctx,String script)throws Exception{
+        return execute(ctx,script,false);
+    }
+    static LocalProgram.Result execute(Context ctx,String script,boolean py)throws Exception{
         byte[] source=script.getBytes(StandardCharsets.UTF_8);
         if(source.length>131072)throw new IllegalArgumentException("128 KiB");
         long start=SystemClock.elapsedRealtime();
@@ -55,7 +67,7 @@ public final class Sandbox extends Service {
             public void onServiceConnected(ComponentName n,IBinder b){
                 if(closed||service!=null)return;
                 service=new Messenger(b);
-                Message task=Message.obtain(null,1);
+                Message task=Message.obtain(null,py?3:1);
                 task.replyTo=reply;
                 task.getData().putByteArray("program",source);
                 try{service.send(task);}catch(RemoteException ex){queue.offer(new byte[0]);}
@@ -67,7 +79,7 @@ public final class Sandbox extends Service {
         }
         Link link=new Link();
         if(!ctx.bindIsolatedService(new Intent(ctx,Sandbox.class),Context.BIND_AUTO_CREATE,
-                "js"+java.util.UUID.randomUUID().toString().replace("-",""),ctx.getMainExecutor(),link))
+                (py?"py":"js")+java.util.UUID.randomUUID().toString().replace("-",""),ctx.getMainExecutor(),link))
             throw new Cloud.Issue("Не удалось запустить изолированный процесс.");
         try{
             if(!link.bound.await(25,TimeUnit.SECONDS)||link.service==null)

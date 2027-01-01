@@ -1,0 +1,10 @@
+{
+  "description": "Сумма значений через запятую с множителем",
+  "version": "1.0.0",
+  "runtime": "MicroPython",
+  "dependencies": [],
+  "permissions": [],
+  "fields": [{"key":"values","type":"text"},{"key":"factor","type":"slider"}],
+  "tests": [{"input":{"values":"10, 4","factor":3},"expected":"42"}],
+  "code": "print(sum([int(s.strip()) for s in input['values'].split(',')]) * input['factor'])"
+}

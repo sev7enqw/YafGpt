@@ -8,7 +8,7 @@ final class TaskSpace {
     static final long TTL=30*60*1000L;
     static final int TURNS=40;
     static boolean allows(String tool){
-        return tool.matches("tree|grep|read|read_many|write|patch|diff|run|js|analyze|transform|ask");
+        return tool.matches("tree|grep|read|read_many|write|patch|diff|run|js|py|analyze|transform|ask");
     }
     static void validate(String key){
         if(!key.matches("[a-f0-9]{32}"))throw new IllegalArgumentException();
@@ -50,6 +50,7 @@ final class TaskSpace {
             case "diff":return w.diff(path);
             case "write":beforeWrite.check();return w.write(path,second);
             case "patch":beforeWrite.check();return w.patch(path,second,third);
+            case "py":
             case "js":return runtime.run(path).report();
             case "run":return runtime.run(w.read(path)).report();
             case "analyze":return runtime.run(LocalProgram.bind(w,path,second)).report();

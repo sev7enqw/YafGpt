@@ -54,6 +54,9 @@ final class VirtualDisk {
     interface Reader { InputStream open(Path path)throws Exception; }
     // Materialize only the requested documents before the isolated process starts.
     static String bind(String paths,String code,Reader reader)throws Exception{
+        return bind(paths,code,reader,false);
+    }
+    static String bind(String paths,String code,Reader reader,boolean py)throws Exception{
         String[] parts=paths.split("\\|",-1);
         if(parts.length>8||code.trim().isEmpty())throw new IOException("inputs");
         Set<String> seen=new LinkedHashSet<>();
@@ -61,7 +64,7 @@ final class VirtualDisk {
             Path p=new Path(name);p.file();
             if(!p.mount.matches("shared|work|exports")||!seen.add(name))throw new IOException("source");
         }
-        StringBuilder js=new StringBuilder("\"use strict\";const input=Object.create(null);\n");
+        StringBuilder js=new StringBuilder(py?"input={}\ninput_paths=[]\n":"\"use strict\";const input=Object.create(null);\n");
         int left=Workspace.TEXT;
         for(String name:seen){
             Workspace.check();
@@ -73,11 +76,12 @@ final class VirtualDisk {
             byte[] data=buf.toByteArray();
             String text=new String(data,StandardCharsets.UTF_8);
             if(text.indexOf(0)>=0||!Arrays.equals(data,text.getBytes(StandardCharsets.UTF_8)))throw new IOException("UTF-8");
+            if(py)js.append("input_paths.append(").append(LocalProgram.literal(name)).append(")\n");
             js.append("input[").append(LocalProgram.literal(name)).append("]=")
                 .append(LocalProgram.literal(text)).append(";\n");
             if(js.length()>Workspace.TEXT)throw new IOException("limit");
         }
-        String program=js.append("Object.freeze(input);\n").append(code).toString();
+        String program=js.append(py?"":"Object.freeze(input);\n").append(code).toString();
         if(program.getBytes(StandardCharsets.UTF_8).length>Workspace.TEXT)throw new IOException("limit");
         return program;
     }

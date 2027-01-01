@@ -26,7 +26,7 @@ final class ToolRegistry {
         add("preview_page","path","page","query");add("download","url");add("file_info","path");add("public_search","source","query");add("archive_info","path");add("environment");add("import_text","source","destination");add("apps");add("inspect","label");add("app_support","label","mime");add("view_result","label");add("open","label");add("tree");add("grep","text");add("read","path");add("read_many","paths");add("write","path","text");
         add("patch","path","before","after");add("analyze","paths","code");
         add("transform","paths","destination","code");
-        add("diff","path");add("undo","path");add("run","path");add("js","code");
+        add("diff","path");add("undo","path");add("run","path");add("js","code");add("py","code");
         add("unpack","archive","folder");add("pack");add("pdf","path");add("avatar","title");
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
         add("note","text");add("join","paths");add("zip","paths");add("photos","month");add("scene","month","query");
@@ -49,7 +49,7 @@ final class ToolRegistry {
             .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
             .put("externalWriteGrant",write).put("photoPermission",photos)
             .put("mode",new String[]{"read","confirm","extended"}[e.prefs.getInt("policy",1)])
-            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS, no network");
+            .put("foreground",Desk.visible!=null).put("runtime",e.remote?"disabled":"isolated QuickJS and MicroPython, no network");
     }
     String context()throws JSONException{
         if(!e.job.work.isEmpty())return "Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.";
@@ -63,7 +63,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -90,7 +90,7 @@ final class ToolRegistry {
         return obj;
     }
     static boolean mutates(String name){
-        return !name.matches("tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|analyze|list|find|scene|photos|ask");
+        return !name.matches("tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         projectObservation=false;
@@ -107,7 +107,7 @@ final class ToolRegistry {
             e.record("Инструмент • "+name+" • "+id+"\n"+a.toString());
             try{
                 return TaskSpace.execute(w,name,arg,keys.length>1?a.getString(keys[1]):"",
-                    keys.length>2?a.getString(keys[2]):"",code->Sandbox.execute(e,code),
+                    keys.length>2?a.getString(keys[2]):"",code->Sandbox.execute(e,code,name.equals("py")||(name.equals("run")&&arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py"))),
                     ()->{e.checkTaskGrant();e.store.begin(e.job.id,name+" "+id);});
             }catch(java.io.IOException ex){
                 if(ex instanceof Cloud.Issue)throw ex;
@@ -121,14 +121,14 @@ final class ToolRegistry {
             try{
                 YafTools t=new YafTools(w,arg);
                 if(!AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,"apply_program"))
-                    e.broker.approve("QuickJS • "+name,arg+" • "+t.hash+"\\n"+t.source+"\\n"+a.optString("input"),true,true);
+                    e.broker.approve(t.runtime+" • "+name,arg+" • "+t.hash+"\\n"+t.source+"\\n"+a.optString("input"),true,true);
                 e.broker.scope();
                 if(shell==null)shell=new YafShell(this);
                 if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Запуск отложен из-за нагрузки. Проверь env.");
                 String id=name+" • "+UUID.randomUUID();
                 e.record("Инструмент • "+id);
                 e.store.begin(e.job.id,id);
-                YafTools.Runner runner=code->{e.broker.scope();return Sandbox.execute(e,code);};
+                YafTools.Runner runner=code->{e.broker.scope();return Sandbox.execute(e,code,t.python());};
                 if(name.equals("register_tool"))return t.register(runner);
                 return t.execute(new JSONObject(a.getString("input")),runner).report();
             }catch(Cloud.Issue|InterruptedException ex){throw ex;}
@@ -137,7 +137,7 @@ final class ToolRegistry {
         if(name.equals("yaf")){
             if(shell==null)shell=new YafShell(this);
             String report=shell.execute(arg);
-            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|versions|help");
+            projectObservation=arg.trim().split(" +",2)[0].matches("pwd|env|tools|cat|grep|inspect|run|python|versions|help");
             return report;
         }
         if(name.startsWith("fs_")){
@@ -150,7 +150,7 @@ final class ToolRegistry {
             if(web==null)web=new WebTools(e,w);
             return web.invoke(name,arg,keys.length>1?a.getString(keys[1]):"");
         }
-        if(e.remote&&name.matches("view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
+        if(e.remote&&name.matches("view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))throw new Cloud.Issue("Только локальный запуск.");
         if(name.matches("view_result|share_result|share_text|search_app")){
             e.record("Инструмент • "+name+" • "+UUID.randomUUID());
             return AppCapabilities.deliver(e,arg,name,keys.length==1?null:a.getString(keys[1]));
@@ -186,10 +186,12 @@ final class ToolRegistry {
             detail="Входные файлы QuickJS • "+arg+"\nНовый файл проекта • "+target+"\n"+a.getString("code");
         }
         String prepared=null;
+        boolean py=name.equals("apply_program")&&arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py");
+        String runtime=py?"MicroPython":"QuickJS";
         if(name.equals("apply_program")){
             try{prepared=LocalProgram.prepare(w,arg,a.getString("paths"),a.getString("destination"));}
-            catch(java.io.IOException ex){throw new Cloud.Issue("Нужны tools/имя.js, до 8 текстовых входов, новый путь и до 128 КиБ вместе с кодом.");}
-            detail="Запуск QuickJS • "+detail+"\n"+w.read(arg);
+            catch(java.io.IOException ex){throw new Cloud.Issue("Нужны tools/имя.js или tools/имя.py, до 8 текстовых входов, новый путь и до 128 КиБ вместе с кодом.");}
+            detail="Запуск "+runtime+" • "+detail+"\n"+w.read(arg);
         }
         if(detail.length()>32000)throw new IllegalArgumentException();
         if(name.equals("write")&&Workspace.safe(w.root,arg).toFile().exists())detail="Заменить файл\n"+detail;
@@ -199,16 +201,16 @@ final class ToolRegistry {
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|js|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
         if(name.equals("transform")||name.equals("apply_program")){
-            LocalProgram.Result output=Sandbox.execute(e,prepared!=null?prepared:LocalProgram.bind(w,arg,a.getString("code")));
+            LocalProgram.Result output=Sandbox.execute(e,prepared!=null?prepared:LocalProgram.bind(w,arg,a.getString("code")),py);
             e.guard();
-            e.record("QuickJS • exit "+output.code+" • "+output.millis+" мс");
-            if(output.code!=0)throw new Cloud.Issue("QuickJS • exit "+output.code+". Файл не создан.");
+            e.record(runtime+" • exit "+output.code+" • "+output.millis+" мс");
+            if(output.code!=0)throw new Cloud.Issue(runtime+" • exit "+output.code+". Файл не создан.");
             if(output.text.isEmpty())throw new Cloud.Issue("Нет вывода print(). Файл не создан.");
             e.store.begin(e.job.id,name+" "+call);
             String path=a.getString("destination");
@@ -263,7 +265,8 @@ final class ToolRegistry {
             case "write":return w.write(arg,a.getString("text"));
             case "diff":return w.diff(arg);
             case "undo":return w.undo(arg);
-            case "run":return Sandbox.run(e,w.read(arg));
+            case "run":return Sandbox.execute(e,w.read(arg),arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py")).report();
+            case "py":return Sandbox.execute(e,arg,true).report();
             case "js":return Sandbox.run(e,arg);
             case "scene":return Photos.scene(e,arg,a.getString("query"));
             case "photos":return Photos.find(e,arg);

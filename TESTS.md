@@ -1,3 +1,31 @@
+# 0.19.0-dev · 29
+
+Linux x86_64, JDK 21, NDK r27c, Android SDK 35. Установите JSON_JAR и TEST_APK как в инструкции передачи. Сборка требует make, gcc, Python 3, tar, curl. Для ручного запуска из корня проекта:
+
+```bash
+./gradlew -PagentLab assembleProbe assembleRelease
+bash tests/python.sh
+bash tests/check.sh
+bash tests/loop.sh
+bash tests/native.sh
+python3 tests/schema.py
+python3 tests/recovery.py
+bash tests/transfers.sh
+bash tests/web.sh
+```
+
+В ходе разработки native/python/build.sh host и tests/python.sh --built выполнены раздельно. Тест вызывает настоящий JNI по одному процессу на запуск. Случаи включают Unicode, отказ open, os, socket, ctypes и micropython, синтаксис, деление на ноль, память, объём вывода, цикл, регистрацию и повторное исполнение формы (42, 72). Сценарий C частично проверен на хосте. Два изображения PGM P2 обработаны через tools/negative.py, итоговый PGM декодируется как 2×2. Первоначальная перестановка строк исправлена явным input_paths. Проверены все пиксели, защита от замены и текст с кавычками и переводом строки. Использован тестовый Reader для VFS. Генерация живой моделью и запуск Android не проверены.
+
+Для следующего этапа на чистом тестовом профиле без личных данных выполните:
+
+```bash
+adb install -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite python
+adb logcat -d -s YafTest
+```
+
+Ожидается PASS isolated MicroPython. Проверьте фактический вывод. В этой среде adb не видит устройств, /dev/kvm отсутствует. Остальные сценарии A–H сохраняют ограничения предыдущих записей.
+
 # Проверки 0.18.2-dev · 28
 
 На Linux прошли bash tests/check.sh, bash tests/loop.sh, python3 tests/recovery.py, bash tests/native.sh (JSON_JAR и TEST_APK указаны в инструкции передачи). В KernelChecks проверены отсутствие изменений при сравнении, лимит байтов на границе, возврат часов, сохранение и восстановление версий. Собраны assembleRelease и assembleProbe с -PagentLab. Подпись проверена apksigner, содержимое установочного ZIP сравнено с APK. Android-устройство не подключено, /dev/kvm отсутствует. Матрица A–H ниже сохраняет ограничения. В частности, маршрутизация команды из чата на телефоне не проверена.

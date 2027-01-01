@@ -9,7 +9,8 @@ import java.nio.file.Path;
 // Registration is a local receipt bound to exact bytes, never a permission grant.
 final class YafTools {
     interface Runner {LocalProgram.Result run(String code)throws Exception;}
-    final String name,hash,description,version,source;
+    final String name,hash,description,version,source,runtime;
+    boolean python(){return runtime.equals("MicroPython");}
     final JSONArray tests,fields;
     final Path receipt;
     YafTools(Workspace w,String name)throws Exception{
@@ -19,7 +20,8 @@ final class YafTools {
         if(raw.length()>32000)throw new IOException("size");
         receipt=w.history.getParent().resolveSibling("receipts").resolve(w.root.getFileName()).resolve(Versions.digest(name));
         JSONObject obj=new JSONObject(raw);
-        if(!obj.getString("runtime").equals("QuickJS")||obj.getJSONArray("dependencies").length()!=0||obj.getJSONArray("permissions").length()!=0)
+        runtime=obj.getString("runtime");
+        if(!runtime.matches("QuickJS|MicroPython")||obj.getJSONArray("dependencies").length()!=0||obj.getJSONArray("permissions").length()!=0)
             throw new IOException("unsupported requirements");
         description=obj.getString("description");version=obj.getString("version");source=obj.getString("code");
         if(description.trim().isEmpty()||description.length()>180||!version.matches("[0-9]+[.][0-9]+[.][0-9]+")||source.trim().isEmpty())throw new IOException("manifest");
@@ -34,6 +36,7 @@ final class YafTools {
         }
     }
     String bind(JSONObject input)throws Exception{
+        StringBuilder values=new StringBuilder("input={}\n");
         if(input.length()!=fields.length())throw new IOException("fields");
         for(int i=0;i<fields.length();i++){
             JSONObject field=fields.getJSONObject(i);
@@ -41,8 +44,10 @@ final class YafTools {
             if(field.getString("type").equals("text")){
                 if(!(v instanceof String)||((String)v).length()>4000)throw new IOException("text");
             }else if(!(v instanceof Integer)||(Integer)v<0||(Integer)v>100)throw new IOException("slider");
+            if(python())values.append("input[").append(LocalProgram.literal(field.getString("key"))).append("]=")
+                .append(v instanceof String?LocalProgram.literal((String)v):v.toString()).append("\n");
         }
-        String program="\"use strict\";const input=Object.freeze(JSON.parse("+LocalProgram.literal(input.toString())+"));\n"+source;
+        String program=python()?values.toString()+source:"\"use strict\";const input=Object.freeze(JSON.parse("+LocalProgram.literal(input.toString())+"));\n"+source;
         if(program.getBytes("UTF-8").length>Workspace.TEXT)throw new IOException("size");
         return program;
     }
@@ -82,7 +87,7 @@ final class YafTools {
             if(rows.length()==32)break;
             try{
                 YafTools t=new YafTools(w,name);
-                rows.put(t.status().put("path",name).put("description",t.description).put("version",t.version).put("fields",t.fields));
+                rows.put(t.status().put("path",name).put("description",t.description).put("version",t.version).put("runtime",t.runtime).put("fields",t.fields));
             }catch(Exception invalid){Workspace.check();rows.put(new JSONObject().put("path",name).put("invalid",true));}
         }
         return rows.toString();

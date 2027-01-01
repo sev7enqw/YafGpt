@@ -212,6 +212,17 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("python".equals(getIntent().getStringExtra("suite"))){
+                    LocalProgram.Result total=Sandbox.execute(this,"print(sum([n*n for n in range(10)]))",true);
+                    if(total.code!=0||!total.text.trim().equals("285"))throw new IOException(total.report());
+                    for(String code:new String[]{"import socket","open('/proc/self/status')","import os"}){
+                        if(Sandbox.execute(this,code,true).code!=1)throw new IOException("isolation");
+                    }
+                    if(Sandbox.execute(this,"while True: pass",true).code!=124)throw new IOException("timeout");
+                    if(!Sandbox.execute(this,"print(6*7)",false).text.trim().equals("42"))throw new IOException("JS");
+                    Log.i("YafTest","PASS isolated MicroPython, denied modules and open, timeout, fresh QuickJS");
+                    return;
+                }
                 if("agent".equals(getIntent().getStringExtra("suite"))){agentTest();return;}
                 if("web".equals(getIntent().getStringExtra("suite"))){webTest();return;}
                 if("chat".equals(getIntent().getStringExtra("suite"))){chatTest();return;}

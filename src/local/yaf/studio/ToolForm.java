@@ -77,7 +77,7 @@ final class ToolForm {
                 try{
                     YafTools fresh=new YafTools(new Workspace(d.getFilesDir(),project),t.name);
                     if(!fresh.hash.equals(t.hash))throw new java.io.IOException();
-                    message=fresh.execute(data,code->Sandbox.execute(d,code)).report();
+                    message=fresh.execute(data,code->Sandbox.execute(d,code,fresh.python())).report();
                 }catch(InterruptedException stopped){message="Остановлено";}
                 catch(Exception error){message="Проверь поля и регистрацию этой версии.";}
                 String text=message;
