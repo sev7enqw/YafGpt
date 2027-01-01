@@ -1,4 +1,4 @@
-# YafGpt Studio 0.19.1-dev
+# YafGpt Studio 0.20.0-dev · player-saf
 
 ## Выполнение составных поручений
 

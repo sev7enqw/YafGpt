@@ -246,6 +246,7 @@ public class Desk extends Activity {
  folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
  askBox=panel(false);askBox.setBackground(fill(CARD));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
  askBox.setVisibility(View.GONE);
+ button(pages[4],"Медиасессии · фоновое управление",v->PlayerAccess.configure(this));
  button(pages[4],"Приложения и диагностика",v->appChooser());
  LinearLayout apps=row(pages[4]);
  button(apps,"Открыть галерею",v->{launch("/open Галерея");});

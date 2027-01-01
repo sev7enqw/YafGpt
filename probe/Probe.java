@@ -181,12 +181,19 @@ public class Probe extends Activity {
             if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
             if(switched&&!Engine.busy&&Engine.history().contains("SLIDES COMPLETE"))break;
         }
-        File[] files=new File(new File(getFilesDir(),"exports"),project).listFiles((dir,n)->n.endsWith(".mp4"));
-        if(!switched||!Engine.history().contains("SLIDES COMPLETE")||files==null||files.length!=1)throw new IOException("export");
-        Media.verify(files[0].getPath(),6000000L,true);
+        Uri published=Uri.parse(p.getString("lastUri/"+project,""));
+        if(!switched||!Engine.history().contains("SLIDES COMPLETE")||
+           !"content".equals(published.getScheme())||!"video/mp4".equals(p.getString("lastMime/"+project,"")))
+            throw new IOException("export");
+        File checked=File.createTempFile("slides-",".mp4",getCacheDir());
         android.media.MediaMetadataRetriever video=new android.media.MediaMetadataRetriever();
         try{
-            video.setDataSource(files[0].getPath());
+            try(InputStream in=getContentResolver().openInputStream(published);OutputStream out=new FileOutputStream(checked)){
+                Workspace.copy(in,out,128L<<20);
+            }
+            Media.verify(checked.getPath(),6000000L,true);
+            Media.verifyAudio(checked.getPath(),6000000L);
+            video.setDataSource(checked.getPath());
             for(int i=0;i<3;i++){
                 android.graphics.Bitmap frame=video.getFrameAtTime((2*i+1)*1000000L,android.media.MediaMetadataRetriever.OPTION_CLOSEST);
                 if(frame==null)throw new IOException("frame");
@@ -194,8 +201,8 @@ public class Probe extends Activity {
                 frame.recycle();
                 if(((rgb>>(8*i))&255)<180)throw new IOException("order "+i);
             }
-        }finally{video.release();}
-        Log.i("YafTest","PASS background slideshow: repair, one MP4, 6 seconds, audio, three ordered frames");
+        }finally{video.release();checked.delete();}
+        Log.i("YafTest","PASS background slideshow: repair, verified MP4, 6 seconds, audio, three ordered frames");
     }
     void agentTest()throws Exception{
         SharedPreferences p=getSharedPreferences("studio",0);

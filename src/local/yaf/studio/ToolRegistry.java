@@ -16,7 +16,7 @@ final class ToolRegistry {
         w=e.job.work.isEmpty()?new Workspace(e.getFilesDir(),e.job.project):TaskSpace.open(e.getFilesDir(),e.job.work);
         add("register_tool","path");add("tool_catalog");add("use_tool","path","input");
         add("yaf","command");add("index","query");add("checkpoint","path");add("versions","path");add("version_diff","path","id");add("restore_version","path","id");
-        add("fs_list","path","offset");add("fs_stage","path");add("fs_run","program","paths","destination");
+        add("fs_list","path","offset");add("fs_stage","path");add("fs_send","path","name");add("fs_run","program","paths","destination");
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("export_file","path");
         add("web_assets","page","kind");add("web_slice","page","offset");
@@ -30,7 +30,7 @@ final class ToolRegistry {
         add("unpack","archive","folder");add("pack");add("pdf","path");add("avatar","title");
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
         add("note","text");add("join","paths");add("zip","paths");add("photos","month");add("scene","month","query");
-        add("outcomes","kinds");add("routes","paths");add("app_routes","label");add("slideshow","paths","seconds","audio","title");
+        add("outcomes","kinds");add("routes","paths");add("app_routes","label");add("player");add("playback","package","command");add("slideshow","paths","seconds","audio","title");
         add("movie","paths","title","subtitles");add("ask","question");
         if(!e.job.work.isEmpty())tools.keySet().removeIf(tool->!TaskSpace.allows(tool));
     }
@@ -64,9 +64,9 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("outcomes|routes|app_routes|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("player|playback|outcomes|routes|app_routes|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
-            if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
+            if(e.job.scope.isEmpty()&&tool.matches("fs_send|import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
             JSONArray required=new JSONArray();
             for(String key:t.getValue()){
@@ -105,7 +105,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         projectObservation=false;
@@ -131,7 +131,14 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("outcomes|routes|app_routes|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("player|playback|outcomes|routes|app_routes|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.equals("player")||name.equals("playback")){
+            e.broker.scope();
+            String command=name.equals("player")?"":a.getString("command");
+            if(name.equals("playback")&&command.isEmpty())throw new IllegalArgumentException();
+            e.record("Инструмент • "+name+" • "+UUID.randomUUID());
+            return PlayerAccess.invoke(e,arg,command);
+        }
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.parse(arg);

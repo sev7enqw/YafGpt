@@ -109,6 +109,11 @@ final class PhoneDisk {
         e.broker.scope();
         String id=name+" • "+UUID.randomUUID();
         String raw=args.getString(name.equals("fs_run")?"paths":"path");
+        if(name.equals("fs_send")){
+            try{return new Files(e).send(this,raw,args.getString("name"),id);}
+            catch(Cloud.Issue ex){throw ex;}
+            catch(IOException ex){throw new Cloud.Issue("Проверь путь и имя нового файла без папок.");}
+        }
         boolean write=!name.equals("fs_list");
         boolean local=name.equals("fs_list")&&(raw.equals("/")||raw.equals("/work")||raw.startsWith("/work/"));
         projectOnly=false;

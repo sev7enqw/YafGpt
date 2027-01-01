@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
-    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack";
+    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder";
     static Set<String> parse(String value){
         Set<String> kinds=new LinkedHashSet<>();
         for(String kind:value.split("[|]",-1)){
@@ -42,6 +42,8 @@ final class Delivery {
             }else if(name.matches("download|web_download|web_get")){
                 if(value.startsWith("Скачано и проверено • inbox/")){done.add("download");source=true;}
             }else if(name.matches("import_file|fs_stage|import_text|web_save"))source=true;
+            else if(name.equals("fs_send")&&value.startsWith("Проверено чтением • /shared/"))done.add("folder");
+            else if(name.equals("playback")&&new JSONObject(value).optBoolean("verified"))done.add("playback");
             else if(name.equals("unpack"))done.add("extract");
             else if(name.equals("pack")||name.equals("zip"))done.add("archive");
             else if(name.equals("pdf"))done.add("pdf");
@@ -65,7 +67,7 @@ final class Delivery {
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
-        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка"};
+        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке"};
         for(String kind:missing())labels.add(names[kinds.indexOf(kind)]);
         return String.join(", ",labels);
     }
