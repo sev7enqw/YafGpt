@@ -73,7 +73,7 @@ final class YafKernel {
     static String help(){
         return "pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
             "/work  /tools  /exports  /phone/gallery/YYYY-MM  /phone/applications  /phone/documents\\n"+
-            "Команда и один аргумент. Пробелы в пути допустимы. Нет системной оболочки или подстановок.";
+            "Фильтры через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N, wc -l. Пробелы в пути допустимы. Нет системной оболочки или подстановок.";
     }
     static JSONObject report(String runtime,int exit,String out,String error,long start)throws JSONException{
         return new JSONObject().put("exitCode",exit).put("runtime",runtime)

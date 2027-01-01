@@ -41,7 +41,10 @@ final class YafShell {
         String runtime="YafOS";
         try{
             if(command.length()>1024||command.matches("(?s).*\\p{Cntrl}.*"))throw new IOException("Одна строка до 1024 символов.");
-            String[] parts=command.trim().split(" +",2);
+            TextPipeline pipeline;
+            try{pipeline=new TextPipeline(command);}
+            catch(IllegalArgumentException ex){return YafKernel.report(runtime,2,"",ex.getMessage(),start).toString();}
+            String[] parts=pipeline.command.split(" +",2);
             String op=parts[0],arg=parts.length==2?parts[1]:"";
             String path=null,out="";
             if(local&&!op.equals("history")){
@@ -95,11 +98,11 @@ final class YafShell {
                     String report=tools.invoke("run",new JSONObject().put("path",file));
                     int code=YafKernel.exit(report);
                     String text=report.substring(report.indexOf('\n')+1);
-                    return YafKernel.report(runtime,code,code==0?text:"",code==0?"":text,start).toString();
+                    return YafKernel.report(runtime,code,code==0?pipeline.apply(text):"",code==0?"":text,start).toString();
                 }
                 default:return YafKernel.report(runtime,127,"","Нет такой команды. Список: help",start).toString();
             }
-            return YafKernel.report(runtime,0,out,"",start).toString();
+            return YafKernel.report(runtime,0,pipeline.apply(out),"",start).toString();
         }catch(InterruptedException ex){throw ex;}
         catch(Exception ex){
             e.guard();

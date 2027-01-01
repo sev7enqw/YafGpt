@@ -140,12 +140,13 @@ class Files {
  for(String n:names){e.guard();zip.putNextEntry(new ZipEntry(previous!=null&&n.equals("$prev")?previousName:n));copy(docs.get(n),zip);zip.closeEntry();}
  }}
  e.guard();
+ long bytesRead=0;
  MessageDigest read=MessageDigest.getInstance("SHA-256");
  try(InputStream verify=cr.openInputStream(out)){
     if(verify==null)throw new IOException();
     byte[] buffer=new byte[65536];
     int n;
-    while((n=verify.read(buffer))!=-1){e.guard();read.update(buffer,0,n);}
+    while((n=verify.read(buffer))!=-1){e.guard();read.update(buffer,0,n);bytesRead+=n;}
  }
  byte[] hash=read.digest();
  if(!video&&!op.equals("/jpg")&&!MessageDigest.isEqual(written.digest(),hash))
@@ -153,6 +154,7 @@ class Files {
  e.guard();
  e.record("SHA-256 • "+String.format(Locale.ROOT,"%064x",new java.math.BigInteger(1,hash)));
  Artifacts.remember(e,out,mime);
+ if(op.matches("/jpg|/zip|/join|/mute"))e.saveReceipt(title,out,bytesRead,hash);
  previous=out;
  previousName=title;
  previousHash=hash;

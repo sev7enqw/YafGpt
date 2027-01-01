@@ -18,6 +18,8 @@ abstract class AgentOrchestrator {
     abstract void state(String message);
     abstract boolean share(String name,String result)throws Exception;
     abstract void save(String data);
+    String receiptId(){return null;}
+    boolean verifyReceipt(String id,String tool)throws InterruptedException{return false;}
     void outcome(String status){}
     void plan(String text){}
     int turnLimit(){return 32;}
@@ -215,7 +217,7 @@ abstract class AgentOrchestrator {
         "Используй print для результата, например print(Object.keys(input).length). Не запрашивай передачу исходных данных, если достаточно локального расчёта. "+
         "Для повторного использования и локальных форм создай через write файл tools/имя.yaf.json. Обязательные поля: description, version вида 1.0.0, runtime QuickJS или MicroPython, dependencies и permissions пустые массивы, code читает input и вызывает print, fields от 1 до 8 объектов key из строчных латинских букв и type text или slider (целое 0..100), tests от 1 до 5 объектов с input (объект по полям) и expected (строка без пробелов по краям). "+
         "Затем register_tool(path) реально проверит тесты. При исправлении повтори регистрацию. tool_catalog() выдаёт каталог, use_tool(path,input) принимает input в виде JSON-строки. Не вводи пароли. "+
-        "YafOS: yaf(command) принимает одну команду, без shell и подстановок. help, pwd, ls, cd, cat, grep, inspect, run, env, tools. inspect определяет формат, run выбирает QuickJS для .js или MicroPython для .py. "+
+        "YafOS: yaf(command) принимает команду без системного shell и подстановок. До 8 фильтров через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N и wc -l. help, pwd, ls, cd, cat, grep, inspect, run, env, tools. inspect определяет формат, run выбирает QuickJS для .js или MicroPython для .py. "+
         "index(query) ищет в локальном проекте по пути и MIME. checkpoint(path), versions(path), version_diff(path,id) для сравнения с текущим файлом до отката, restore_version(path,id) для текстов проекта. Перед значительными изменениями сделай снимок, проверь diff и результаты. "+
         "Если нет подходящего исполнителя, найди документированный формат и попробуй написать локальную утилиту для данных в рамках ограничений. Не обещай запуск отсутствующей среды. "+
         "Встроенная среда телефона: fs_list(path,offset) перечисляет каталог, начни с / и строки 0, каталоги с [dir] передавай без пометки. "+
@@ -328,8 +330,8 @@ abstract class AgentOrchestrator {
                     save(history.toString());continue;
                 }
                 String recent=lastAction(history);
-                Delivery delivery=new Delivery(history);
-                if(!privateTask()&&hasTool(schema,"outcomes")&&delivery.review(recent)
+                Delivery delivery=new Delivery(history,this::verifyReceipt);
+                if(!delivery.invalidReceipt&&!privateTask()&&hasTool(schema,"outcomes")&&delivery.review(recent)
                         &&turn+1<turnLimit()&&canReplan(history)){
                     reviewed=true;
                     record("Сверяю итог с поручением • "+(delivery.missing().isEmpty()?"получены исходники":delivery.missingLabels()));
@@ -338,7 +340,7 @@ abstract class AgentOrchestrator {
                         "Сверь все части последнего поручения. Если получены лишь исходники, используй routes, локальные инструменты или создай программу. Если цели выполнены, заверши. Не повторяй сделанное, отказ или передачу. При нехватке обязательного входа уточни через ask."));
                     save(history.toString());continue;
                 }
-                if(!reviewed&&!delivery.reviewed&&!delivery.blocked&&!privateTask()&&hasTool(schema,"environment")&&turn+1<turnLimit()
+                if(!delivery.invalidReceipt&&!reviewed&&!delivery.reviewed&&!delivery.blocked&&!privateTask()&&hasTool(schema,"environment")&&turn+1<turnLimit()
                         &&(handoff(recent)||recent.matches("environment|handlers|apps|app_support|app_routes|programs"))
                         &&canReplan(history)){
                     reviewed=true;
@@ -350,7 +352,7 @@ abstract class AgentOrchestrator {
                     save(history.toString());continue;
                 }
                 Set<String> pending=unverifiedRuns(history);
-                if(!delivery.blocked&&!seen.isEmpty()&&pending.isEmpty()&&recoveries<2&&turn+1<turnLimit()&&observedStatus(history).equals("REVIEW")
+                if(!delivery.invalidReceipt&&!delivery.blocked&&!seen.isEmpty()&&pending.isEmpty()&&recoveries<2&&turn+1<turnLimit()&&observedStatus(history).equals("REVIEW")
                     &&!handoff(lastAction(history))&&!lastAction(history).isEmpty()
                     &&canReplan(history)){
                     recoveries++;
@@ -374,9 +376,9 @@ abstract class AgentOrchestrator {
                 if(updateGoal(history,true))continue;
                 String status=observedStatus(history);
                 boolean missingFile=webGoal&&wantsFile&&!verifiedDownload(history);
-                if(missingFile||!delivery.missing().isEmpty())status="REVIEW";
+                if(delivery.invalidReceipt||missingFile||!delivery.missing().isEmpty())status="REVIEW";
                 outcome(status);
-                String notice=!delivery.missing().isEmpty()?"Не подтверждено • "+delivery.missingLabels()+". ":handoff(lastAction(history))?"Результат внутри другого приложения не проверен. ":missingFile?"Скачивание не подтверждено. Проверь журнал задачи. ":status.equals("ANSWER")?"Инструменты не запускались. ":
+                String notice=delivery.invalidReceipt?"Экспорт изменён или недоступен. Проверь файлы задачи. ":!delivery.missing().isEmpty()?"Не подтверждено • "+delivery.missingLabels()+". ":handoff(lastAction(history))?"Результат внутри другого приложения не проверен. ":missingFile?"Скачивание не подтверждено. Проверь журнал задачи. ":status.equals("ANSWER")?"Инструменты не запускались. ":
                     !pending.isEmpty()?"Проверка не завершена • "+pending+". ":
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
                 String report=privateTask()?activitySummary(history)+"\n\n":"";
@@ -395,6 +397,8 @@ abstract class AgentOrchestrator {
                     if(name.matches("checkpoint|restore_version|fs_run|fs_stage|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|slideshow")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String value=invoke(name,args);
+                    String key=receiptId();
+                    if(key!=null)result.put("receipt",key);
                     record(value.substring(0,Math.min(4000,value.length())));
                     record("Шаг • "+name+" • получен результат");
                     if(name.equals("yaf"))result.put("execution",new JSONObject(value));

@@ -13,7 +13,9 @@ final class ExportStore {
         final File local;
         final long size;
         final String failure;
-        Result(T published,File local,long size,String failure){
+        final byte[] hash;
+        Result(T published,File local,long size,String failure,byte[] hash){
+            this.hash=hash.clone();
             this.published=published;this.local=local;this.size=size;this.failure=failure;
         }
     }
@@ -34,7 +36,7 @@ final class ExportStore {
             String failure="volume offline";
             try{
                 T uri=publisher.publish(staged,expected);
-                if(uri!=null)return new Result<>(uri,null,size,null);
+                if(uri!=null)return new Result<>(uri,null,size,null,expected);
             }catch(IllegalArgumentException|SecurityException|IOException ex){
                 failure=ex.getClass().getSimpleName();
             }
@@ -43,7 +45,7 @@ final class ExportStore {
             guard.check();
             File local=new File(dir,name);
             java.nio.file.Files.move(staged.toPath(),local.toPath());
-            return new Result<>(null,local,size,failure);
+            return new Result<>(null,local,size,failure,expected);
         }finally{staged.delete();}
     }
     static void verify(Guard guard,InputStream input,byte[] expected)throws Exception{

@@ -1,0 +1,55 @@
+package local.yaf.studio;
+
+import java.io.*;
+import java.util.UUID;
+import java.security.*;
+
+/** Local receipts. Only the opaque key is added to the tool response. */
+final class ArtifactLedger {
+    interface Open { InputStream read(String source)throws IOException; }
+    private final File dir;
+    ArtifactLedger(File root,long job){dir=new File(new File(root,"receipts"),Long.toString(job));}
+
+    String save(String name,String source,long size,byte[] hash)throws IOException{
+        if(size<=0||hash.length!=32||source.isEmpty())throw new IOException("invalid export");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("receipt directory");
+        String id=UUID.randomUUID().toString();
+        File file=new File(dir,id);
+        try(DataOutputStream out=new DataOutputStream(new FileOutputStream(file))){
+            out.writeUTF(name);
+            out.writeUTF(source);
+            out.writeLong(size);
+            out.write(hash);
+        }catch(IOException ex){file.delete();throw ex;}
+        return id;
+    }
+
+    boolean verify(String id,String tool,Open open,ExportStore.Guard guard)throws InterruptedException{
+        if(!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"))return false;
+        String suffix=tool.matches("movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
+            tool.equals("pdf")?"pdf":tool.equals("avatar")?"png":tool.equals("jpg")?"jpg":"";
+        if(suffix.isEmpty())return false;
+        guard.check();
+        try(DataInputStream entry=new DataInputStream(new FileInputStream(new File(dir,id)))){
+            if(!entry.readUTF().endsWith("."+suffix))return false;
+            String source=entry.readUTF();
+            long remaining=entry.readLong();
+            byte[] expected=new byte[32];
+            entry.readFully(expected);
+            if(remaining<=0||entry.read()!=-1)return false;
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            try(InputStream in=open.read(source)){
+                if(in==null)return false;
+                byte[] buffer=new byte[65536];
+                while(remaining>0){
+                    guard.check();
+                    int n=in.read(buffer,0,(int)Math.min(buffer.length,remaining));
+                    if(n<=0)return false;
+                    digest.update(buffer,0,n);
+                    remaining-=n;
+                }
+                return in.read()==-1&&MessageDigest.isEqual(expected,digest.digest());
+            }
+        }catch(IOException|RuntimeException|NoSuchAlgorithmException ex){return false;}
+    }
+}

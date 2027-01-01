@@ -6,6 +6,11 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
 public class Engine extends Service {
+ String receipt;
+ void saveReceipt(String name,android.net.Uri uri,long bytes,byte[] hash){
+    try{receipt=new ArtifactLedger(getNoBackupFilesDir(),job.id).save(name,uri.toString(),bytes,hash);}
+    catch(java.io.IOException ex){receipt="";record("Не удалось сохранить подтверждение экспорта.");}
+ }
  static volatile Engine live;
  static volatile String question="",draft="",stage="Готов к работе",pair="";
  static volatile boolean permission=false,busy=false;
@@ -226,7 +231,13 @@ public class Engine extends Service {
             }
         }
         JSONArray schemas()throws Exception{return tools.schemas();}
+        String receiptId(){return receipt;}
+        boolean verifyReceipt(String id,String name)throws InterruptedException{
+            return new ArtifactLedger(getNoBackupFilesDir(),job.id).verify(id,name,
+                source->getContentResolver().openInputStream(android.net.Uri.parse(source)),this::guard);
+        }
         String invoke(String name,JSONObject args)throws Exception{
+            receipt=null;
             try{return tools.invoke(name,args);}
             finally{if(!off&&live==Engine.this&&name.matches("movie|slideshow|join|mute"))foreground(false);}
         }

@@ -26,11 +26,13 @@ final class Artifacts {
         });
         if(result.published!=null){
             remember(e,result.published,mime);
+            e.saveReceipt(name,result.published,result.size,result.hash);
             return folder+"/"+name+" • "+result.size+" байт";
         }
         e.record("MediaStore • "+result.failure);
         Uri uri=androidx.core.content.FileProvider.getUriForFile(e,e.getPackageName()+".exports",result.local);
         remember(e,uri,mime);
+        e.saveReceipt(name,uri,result.size,result.hash);
         return "Публикация недоступна. Сохранено внутри Studio • "+name+" • "+result.size+" байт. Открой раздел «Проекты».";
     }
     static Uri publishCopy(Engine e,ContentResolver cr,Uri collection,String folder,String name,

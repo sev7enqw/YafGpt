@@ -6,3 +6,5 @@ javac -encoding UTF-8 -d "$d" src/local/yaf/studio/{Session,Protocol,Plan,Worksp
 java -cp "$d" local.yaf.studio.Checks
 java -cp "$d" local.yaf.studio.WorkspaceChecks "$d"
 java -cp "$d" local.yaf.studio.ExportChecks "$d"
+javac -encoding UTF-8 -d "$d" src/local/yaf/studio/TextPipeline.java tests/PipelineChecks.java
+java -cp "$d" local.yaf.studio.PipelineChecks

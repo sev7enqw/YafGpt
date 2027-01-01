@@ -42,6 +42,10 @@ final class Delivery {
         if(file.matches(".+[.]("+suffix+")"))
             receipts.computeIfAbsent(kind,k->new LinkedHashSet<>()).add(file);
     }
+    private void confirmed(String kind,String key){
+        done.add(kind);
+        receipts.computeIfAbsent(kind,k->new LinkedHashSet<>()).add(key);
+    }
     int earned(String kind){
         if(required.getOrDefault(kind,1)==1)return done.contains(kind)?1:0;
         return receipts.getOrDefault(kind,Collections.emptySet()).size();
@@ -49,13 +53,15 @@ final class Delivery {
     final Set<String> expected=new LinkedHashSet<>(),done=new LinkedHashSet<>();
     boolean source,reviewed,blocked;
     static final String REVIEW="Проверка результата YafOS. ";
-    Delivery(JSONArray history)throws JSONException{
+    interface Verify { boolean valid(String id,String tool)throws InterruptedException; }
+    boolean invalidReceipt;
+    Delivery(JSONArray history)throws JSONException,InterruptedException{this(history,(id,tool)->false);}
+    Delivery(JSONArray history,Verify verify)throws JSONException,InterruptedException{
+        int start=history.length()-1;
+        while(start>=0&&!"user".equals(history.getJSONObject(start).optString("role")))start--;
         Map<String,JSONObject> pending=new HashMap<>();
-        for(int i=0;i<history.length();i++){
+        for(int i=start+1;i<history.length();i++){
             JSONObject row=history.getJSONObject(i);
-            if("user".equals(row.optString("role"))){
-                pending.clear();required.clear();receipts.clear();expected.clear();done.clear();source=false;reviewed=false;blocked=false;
-            }
             if("developer".equals(row.optString("role"))&&row.optString("content").startsWith(REVIEW))reviewed=true;
             String id=row.optString("call_id"),type=row.optString("type");
             if(id.isEmpty())continue;
@@ -68,6 +74,19 @@ final class Delivery {
             if(!out.optBoolean("ok")){
                 String err=out.optString("error").toLowerCase(Locale.ROOT);
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
+                continue;
+            }
+            if(out.has("receipt")&&name.matches("avatar|jpg|movie|join|mute|slideshow|pack|zip|pdf")){
+                String key=out.optString("receipt");
+                if(key.isEmpty()||!verify.valid(key,name)){
+                    invalidReceipt=true;
+                    continue;
+                }
+                String kind=name.matches("avatar|jpg")?"image":name.matches("pack|zip")?"archive":
+                    name.equals("pdf")?"pdf":"video";
+                confirmed(kind,key);
+                if(name.equals("slideshow")&&!new JSONObject(call.getString("arguments")).optString("audio").isEmpty())
+                    confirmed("soundtrack",key);
                 continue;
             }
             if(name.equals("outcomes")){

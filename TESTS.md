@@ -1,3 +1,9 @@
+# 0.19.3-dev · 32
+
+Linux x86_64, JDK 21. В tests/loop.sh добавлен LedgerChecks с восстановлением, удалением, отзывом доступа, изменением длины и байтов, отменой, повтором, подменой типа, сменой цели и проверкой REVIEW через тестовый агентный цикл. В tests/check.sh добавлен PipelineChecks. На хосте прошли check.sh, loop.sh, python.sh, native.sh, transfers.sh, web.sh, schema.py и recovery.py. Для native.sh требуется готовый APK или TEST_APK. Нативные библиотеки собраны через native/build.sh и native/python/build.sh с NDK r27c.
+
+На Android проверить выдачу MediaStore и локального FileProvider, удаление экспорта до завершения задачи, повторный запуск после закрытия, отзыв SAF и длительную проверку видео. Подключённых устройств на момент разработки нет.
+
 # 0.19.2-dev · 31
 
 На Linux прошли tests/loop.sh (Java 21, компилятор ECJ 3.39 в режиме Java 17, org.json 20250107 с проверкой SHA-256), tests/schema.py и tests/recovery.py. В DeliveryChecks добавлены повторное имя, неудачный экспорт, подставной текст из read, сохранение истории, частичный результат 1/5, локальная копия, отклонение неверных количеств и границы расчёта длительности movie.
