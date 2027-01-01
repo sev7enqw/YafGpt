@@ -54,6 +54,16 @@ public final class Sandbox extends Service {
         byte[] source=script.getBytes(StandardCharsets.UTF_8);
         if(source.length>131072)throw new IllegalArgumentException("128 KiB");
         long start=SystemClock.elapsedRealtime();
+        for(int attempt=0;attempt<2;attempt++){
+            if(Thread.interrupted())throw new InterruptedException();
+            LocalProgram.Result result=attempt(ctx,source,py,start);
+            if(result!=null)return result;
+            if(attempt==0)Thread.sleep(350);
+        }
+        throw new Cloud.Issue("Android не запустил изолированную службу за две попытки. Скрипт не передан.");
+    }
+    private static LocalProgram.Result attempt(Context ctx,byte[] source,boolean py,long start)throws Exception{
+        DispatchGate gate=new DispatchGate();
         BlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(1);
         Messenger reply=new Messenger(new Handler(Looper.getMainLooper(),m->{
             byte[] data=m.getData().getByteArray("result");
@@ -62,10 +72,10 @@ public final class Sandbox extends Service {
         }));
         class Link implements ServiceConnection {
             volatile Messenger service;
-            volatile boolean closed;
+
             final CountDownLatch bound=new CountDownLatch(1);
             public void onServiceConnected(ComponentName n,IBinder b){
-                if(closed||service!=null)return;
+                if(!gate.claim())return;
                 service=new Messenger(b);
                 Message task=Message.obtain(null,py?3:1);
                 task.replyTo=reply;
@@ -73,22 +83,24 @@ public final class Sandbox extends Service {
                 try{service.send(task);}catch(RemoteException ex){queue.offer(new byte[0]);}
                 finally{bound.countDown();}
             }
-            public void onServiceDisconnected(ComponentName n){closed=true;queue.offer(new byte[0]);bound.countDown();}
+            public void onServiceDisconnected(ComponentName n){gate.retireBeforeSend();queue.offer(new byte[0]);bound.countDown();}
             public void onNullBinding(ComponentName n){onServiceDisconnected(n);}
             public void onBindingDied(ComponentName n){onServiceDisconnected(n);}
         }
         Link link=new Link();
         if(!ctx.bindIsolatedService(new Intent(ctx,Sandbox.class),Context.BIND_AUTO_CREATE,
                 (py?"py":"js")+java.util.UUID.randomUUID().toString().replace("-",""),ctx.getMainExecutor(),link))
-            throw new Cloud.Issue("Не удалось запустить изолированный процесс.");
+            {gate.retireBeforeSend();return null;}
         try{
-            if(!link.bound.await(25,TimeUnit.SECONDS)||link.service==null)
-                throw new Cloud.Issue("Android не запустил изолированную службу. Скрипт не передан.");
+            if(!link.bound.await(25,TimeUnit.SECONDS)||link.service==null){
+                if(gate.retireBeforeSend())return null;
+                throw new Cloud.Issue("Передача скрипта не подтверждена. Повтор остановлен.");
+            }
             byte[] data=queue.poll(15,TimeUnit.SECONDS);
             if(data==null||data.length==0)throw new Cloud.Issue("Процесс остановлен или превышен лимит времени.");
             return new LocalProgram.Result(data,SystemClock.elapsedRealtime()-start);
         }finally{
-            link.closed=true;
+            gate.retireBeforeSend();
             if(link.service!=null)try{link.service.send(Message.obtain(null,2));}catch(RemoteException ignored){}
             ctx.unbindService(link);
         }

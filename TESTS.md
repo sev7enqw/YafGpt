@@ -1,3 +1,9 @@
+# 0.19.5-dev · 34
+
+tests/check.sh проверяет две последовательности (сначала таймаут либо сначала отправка) и 2000 гонок между callback и таймаутом. Пройдено на JVM. Не подтверждает работу Binder на Android.
+
+Первый запуск 0.19.4 на API 29 x86_64 с программной эмуляцией TCG: установка lab успешна. В suite curve журнал содержал сбой системного android.process.media (DownloadProvider, SQLITE_BUSY), итог по фильтру не получен. В suite python проверка 285 пройдена до сбоя в Probe.java:304 при следующей серии подключений. При повторном запуске использовать фильтр по PID из tests/lab_suite.sh, не смешивать ошибки AndroidRuntime других приложений с тестируемым процессом.
+
 # 0.19.4-dev · 33
 
 На Linux прошли python.sh --built (заранее собранный JNI MicroPython), loop.sh, native.sh, check.sh, transfers.sh, web.sh, schema.py и recovery.py. CurveChecks создаёт настоящие JPEG и PNG через ImageIO. Для каждого проверяет передачу гистограммы в MicroPython, поканальную и монохромную таблицы, сохранение альфа-канала и чтение PNG. Проверяются некорректные таблицы и запуск examples/contrast.py. Это тест вычислительного ядра без Android BitmapFactory.
