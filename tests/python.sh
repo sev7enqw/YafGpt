@@ -19,3 +19,5 @@ check_python 'print("A"*40000)' 125
 check_python 'x=bytearray(9000000)' 1
 check_python 'while True: pass' 124
 timeout 30 java -cp "$d:$jar" local.yaf.studio.PythonChecks "$d"
+javac -encoding UTF-8 -cp "$d:$jar" -d "$d" src/local/yaf/studio/ColorCurve.java tests/CurveChecks.java
+timeout 30 java -Djava.awt.headless=true -cp "$d:$jar" local.yaf.studio.CurveChecks "$d"

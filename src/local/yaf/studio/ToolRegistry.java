@@ -30,7 +30,7 @@ final class ToolRegistry {
         add("unpack","archive","folder");add("pack");add("pdf","path");add("avatar","title");
         add("list");add("find","text");add("copy","path");add("jpg","path");add("mute","path");
         add("note","text");add("join","paths");add("zip","paths");add("photos","month");add("scene","month","query");
-        add("outcomes","kinds");add("routes","paths");add("app_routes","label");add("slideshow","paths","seconds","audio","title");
+        add("outcomes","kinds");add("routes","paths");add("app_routes","label");add("photo_filter","path","program");add("slideshow","paths","seconds","audio","title");
         add("movie","paths","title","subtitles");add("ask","question");
         if(!e.job.work.isEmpty())tools.keySet().removeIf(tool->!TaskSpace.allows(tool));
     }
@@ -64,7 +64,7 @@ final class ToolRegistry {
         JSONArray list=new JSONArray();
         for(Map.Entry<String,String[]> t:tools.entrySet()){
             String tool=t.getKey();
-            if(e.remote&&tool.matches("outcomes|routes|app_routes|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
+            if(e.remote&&tool.matches("outcomes|routes|app_routes|photo_filter|slideshow|register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version|fs_.*|handlers|programs|apply_program|import_file|export_file|web_.*|view_result|share_result|share_text|search_app|preview_page|download|public_search|inspect|app_support|js|py|run|analyze|transform|scene|photos"))continue;
             if(e.prefs.getInt("policy",1)==0&&mutates(tool))continue;
             if(e.job.scope.isEmpty()&&tool.matches("import_file|import_text|copy|jpg|mute|join|zip"))continue;
             JSONObject props=new JSONObject();
@@ -131,7 +131,7 @@ final class ToolRegistry {
         }
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
-        if(e.remote&&name.matches("outcomes|routes|app_routes|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(e.remote&&name.matches("outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
         if(name.equals("outcomes")){
             e.broker.scope();
             return "Проверить перед завершением • "+Delivery.quotas(arg);
@@ -206,6 +206,14 @@ final class ToolRegistry {
             detail="Входные файлы QuickJS • "+arg+"\nНовый файл проекта • "+target+"\n"+a.getString("code");
         }
         String prepared=null;
+        if(name.equals("photo_filter")){
+            String program=a.getString("program");
+            if(!LocalProgram.isProgram(program)||!program.endsWith(".py"))
+                throw new Cloud.Issue("Нужен файл tools/имя.py");
+            prepared=w.read(program);
+            if(prepared.isEmpty()||prepared.length()>24000)throw new Cloud.Issue("Скрипт должен содержать 1–24000 символов.");
+            detail="Создать PNG из фотографии • "+detail+"\n"+prepared;
+        }
         boolean py=name.equals("apply_program")&&arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py");
         String runtime=py?"MicroPython":"QuickJS";
         if(name.equals("apply_program")){
@@ -221,11 +229,12 @@ final class ToolRegistry {
         if(appQuery)detail="Публичные данные приложения • "+pkg+"\n"+detail;
         boolean localQuery=appQuery&&!e.remote&&e.job.request.trim().startsWith("/"+name+" ");
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|slideshow|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("restore_version|handlers|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
+        if(name.equals("photo_filter"))return PhotoFilter.render(e,w,arg,prepared,call);
         if(name.equals("transform")||name.equals("apply_program")){
             LocalProgram.Result output=Sandbox.execute(e,prepared!=null?prepared:LocalProgram.bind(w,arg,a.getString("code")),py);
             e.guard();

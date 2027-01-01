@@ -1,3 +1,9 @@
+# 0.19.4-dev · 33
+
+На Linux прошли python.sh --built (заранее собранный JNI MicroPython), loop.sh, native.sh, check.sh, transfers.sh, web.sh, schema.py и recovery.py. CurveChecks создаёт настоящие JPEG и PNG через ImageIO. Для каждого проверяет передачу гистограммы в MicroPython, поканальную и монохромную таблицы, сохранение альфа-канала и чтение PNG. Проверяются некорректные таблицы и запуск examples/contrast.py. Это тест вычислительного ядра без Android BitmapFactory.
+
+JDK 21, API 35, NDK r27c. Нативные библиотеки собраны отдельно, Gradle с -PagentLab собрал Debug, Probe, Release. Для запуска на чистом эмуляторе соберите тестовую сборку с -PagentLab, добавьте aapt и adb в PATH, затем выполните ANDROID_SERIAL=emulator-5554 bash tests/lab_suite.sh. Скрипт ставит и удаляет только новую lab-установку, проверяет curve, python, slides, создаёт тестовые медиа в эмуляторе. Отдельно проверить JPEG с ориентацией EXIF, отказ записи, отзыв доступа и ограниченную память.
+
 # 0.19.3-dev · 32
 
 Linux x86_64, JDK 21. В tests/loop.sh добавлен LedgerChecks с восстановлением, удалением, отзывом доступа, изменением длины и байтов, отменой, повтором, подменой типа, сменой цели и проверкой REVIEW через тестовый агентный цикл. В tests/check.sh добавлен PipelineChecks. На хосте прошли check.sh, loop.sh, python.sh, native.sh, transfers.sh, web.sh, schema.py и recovery.py. Для native.sh требуется готовый APK или TEST_APK. Нативные библиотеки собраны через native/build.sh и native/python/build.sh с NDK r27c.

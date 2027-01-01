@@ -148,6 +148,33 @@ public class Probe extends Activity {
     static volatile boolean background;
     static final String BODY="Verified document 137";
     protected void onPause(){super.onPause();background=true;}
+    void curveTest()throws Exception{
+        SharedPreferences p=getSharedPreferences("studio",0);
+        if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
+        String project="Curve"+System.currentTimeMillis();
+        p.edit().putString("project",project).remove("tree").putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        Workspace w=new Workspace(getFilesDir(),project);
+        w.write("tools/invert.py","print('rgb')\nfor i in range(256): print(255-i,255-i,255-i)");
+        android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(64,32,android.graphics.Bitmap.Config.ARGB_8888);
+        image.eraseColor(0xff204060);
+        try(OutputStream out=new FileOutputStream(w.root.resolve("source.png").toFile())){
+            if(!image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new IOException("PNG");
+        }finally{image.recycle();}
+        startForegroundService(new Intent(this,Scripted.class).putExtra("task","Проверка кривой "+project));
+        for(int i=0;i<120;i++){
+            Thread.sleep(500);
+            if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
+            if(!Engine.busy&&p.contains("lastUri/"+project)&&Engine.history().contains("CURVE COMPLETE"))break;
+        }
+        if(!Engine.history().contains("CURVE COMPLETE"))throw new IOException("curve incomplete");
+        try(InputStream input=getContentResolver().openInputStream(Uri.parse(p.getString("lastUri/"+project,"")))){
+            android.graphics.Bitmap result=android.graphics.BitmapFactory.decodeStream(input);
+            if(result==null||result.getWidth()!=64||result.getHeight()!=32||result.getPixel(32,16)!=0xffdfbf9f)
+                throw new IOException("curve pixels");
+            result.recycle();
+        }
+        Log.i("YafTest","PASS curve PNG -> isolated MicroPython -> inverted PNG");
+    }
     void slideshowTest()throws Exception{
         SharedPreferences p=getSharedPreferences("studio",0);
         if(p.contains("oauth")||Engine.live!=null)throw new IOException("Fresh offline lab required");
@@ -181,12 +208,18 @@ public class Probe extends Activity {
             if(!Engine.question.isEmpty())throw new IOException("unexpected permission");
             if(switched&&!Engine.busy&&Engine.history().contains("SLIDES COMPLETE"))break;
         }
-        File[] files=new File(new File(getFilesDir(),"exports"),project).listFiles((dir,n)->n.endsWith(".mp4"));
-        if(!switched||!Engine.history().contains("SLIDES COMPLETE")||files==null||files.length!=1)throw new IOException("export");
-        Media.verify(files[0].getPath(),6000000L,true);
+        if(!switched||!Engine.history().contains("SLIDES COMPLETE"))throw new IOException("export");
+        File copy=File.createTempFile("slides-",".mp4",getCacheDir());
+        try{
+        try(InputStream input=getContentResolver().openInputStream(Uri.parse(p.getString("lastUri/"+project,"")));
+            OutputStream output=new FileOutputStream(copy)){
+            Workspace.copy(input,output,67108864L);
+        }
+        Media.verify(copy.getPath(),6000000L,true);
+        Media.verifyAudio(copy.getPath(),6000000L);
         android.media.MediaMetadataRetriever video=new android.media.MediaMetadataRetriever();
         try{
-            video.setDataSource(files[0].getPath());
+            video.setDataSource(copy.getPath());
             for(int i=0;i<3;i++){
                 android.graphics.Bitmap frame=video.getFrameAtTime((2*i+1)*1000000L,android.media.MediaMetadataRetriever.OPTION_CLOSEST);
                 if(frame==null)throw new IOException("frame");
@@ -195,7 +228,8 @@ public class Probe extends Activity {
                 if(((rgb>>(8*i))&255)<180)throw new IOException("order "+i);
             }
         }finally{video.release();}
-        Log.i("YafTest","PASS background slideshow: repair, one MP4, 6 seconds, audio, three ordered frames");
+        }finally{copy.delete();}
+        Log.i("YafTest","PASS background slideshow: repair, MP4, 6 seconds, audio, three ordered frames");
     }
     void agentTest()throws Exception{
         SharedPreferences p=getSharedPreferences("studio",0);
@@ -261,6 +295,7 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("curve".equals(getIntent().getStringExtra("suite"))){curveTest();return;}
                 if("slides".equals(getIntent().getStringExtra("suite"))){slideshowTest();return;}
                 if("python".equals(getIntent().getStringExtra("suite"))){
                     LocalProgram.Result total=Sandbox.execute(this,"print(sum([n*n for n in range(10)]))",true);
@@ -479,6 +514,14 @@ public class Probe extends Activity {
         }
         AgentOrchestrator.Provider provider(){
             return (model,history,tools)->{
+                if(job.request.contains("Проверка кривой")){
+                    int step=agentStep++;
+                    if(step==0)return call(step,"outcomes","kinds","image");
+                    if(step==1)return call(step,"photo_filter","path","source.png","program","tools/invert.py");
+                    Delivery d=new Delivery(history,(key,tool)->new ArtifactLedger(getNoBackupFilesDir(),job.id).verify(key,tool,source->getContentResolver().openInputStream(Uri.parse(source)),this::guard));
+                    if(d.invalidReceipt||!d.missing().isEmpty())throw new IOException("curve receipt");
+                    return new JSONArray("[{type:message,content:[{text:'CURVE COMPLETE'}]}]");
+                }
                 if(job.request.contains("Проверка слайдов")){
                     int step=agentStep++;
                     if(step==0){
@@ -492,7 +535,7 @@ public class Probe extends Activity {
                         if(!history.getJSONObject(history.length()-1).optString("content").startsWith(Delivery.REVIEW))throw new IOException("review");
                         return call(step,"slideshow","paths","0.png|1.png|2.png","seconds","6","audio","pulse.wav","title","");
                     }
-                    if(!new Delivery(history).missing().isEmpty())throw new IOException("missing video or audio");
+                    if(!new Delivery(history,(key,tool)->new ArtifactLedger(getNoBackupFilesDir(),job.id).verify(key,tool,source->getContentResolver().openInputStream(Uri.parse(source)),this::guard)).missing().isEmpty())throw new IOException("missing video or audio");
                     return new JSONArray("[{type:message,content:[{text:'SLIDES COMPLETE'}]}]");
                 }
                 if(job.request.contains("обоих CSV"))return agentTurn(history,tools);

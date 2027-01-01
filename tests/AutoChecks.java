@@ -6,7 +6,7 @@ import org.json.*;
 public class AutoChecks {
     static void check(boolean test){if(!test)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
-        for(String name:"js run transform patch write pack photos inspect app_routes slideshow".split(" ")){
+        for(String name:"js run transform patch write pack photos inspect app_routes slideshow photo_filter".split(" ")){
             check(AutoPolicy.local(2,false,name));
             check(!AutoPolicy.local(2,true,name));
             check(!AutoPolicy.local(1,false,name));

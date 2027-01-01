@@ -76,13 +76,13 @@ final class Delivery {
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
                 continue;
             }
-            if(out.has("receipt")&&name.matches("avatar|jpg|movie|join|mute|slideshow|pack|zip|pdf")){
+            if(out.has("receipt")&&name.matches("avatar|photo_filter|jpg|movie|join|mute|slideshow|pack|zip|pdf")){
                 String key=out.optString("receipt");
                 if(key.isEmpty()||!verify.valid(key,name)){
                     invalidReceipt=true;
                     continue;
                 }
-                String kind=name.matches("avatar|jpg")?"image":name.matches("pack|zip")?"archive":
+                String kind=name.matches("avatar|photo_filter|jpg")?"image":name.matches("pack|zip")?"archive":
                     name.equals("pdf")?"pdf":"video";
                 confirmed(kind,key);
                 if(name.equals("slideshow")&&!new JSONObject(call.getString("arguments")).optString("audio").isEmpty())
@@ -144,7 +144,8 @@ final class Delivery {
         return n*1000;
     }
     static String[] options(String mime){
-        if(mime.matches("image/(jpeg|png|webp)"))return new String[]{"slideshow","export_file","pack"};
+        if(mime.matches("image/(jpeg|png)"))return new String[]{"slideshow","photo_filter","export_file","pack"};
+        if(mime.equals("image/webp"))return new String[]{"slideshow","export_file","pack"};
         if(mime.startsWith("audio/"))return new String[]{"slideshow","export_file","pack"};
         if(mime.startsWith("video/"))return new String[]{"movie","export_file","pack"};
         if(mime.equals("application/zip")||mime.equals("application/vnd.android.package-archive"))

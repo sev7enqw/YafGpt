@@ -14,6 +14,7 @@ public class LedgerChecks {
         ArtifactLedger resumed=new ArtifactLedger(root,42);
         ArtifactLedger.Open ok=uri->new ByteArrayInputStream(source);
         check(resumed.verify(id,"avatar",ok,()->{}));
+        check(resumed.verify(id,"photo_filter",ok,()->{}));
         check(!new ArtifactLedger(root,43).verify(id,"avatar",ok,()->{}));
         check(!resumed.verify(id,"pdf",ok,()->{}));
         check(!resumed.verify("../"+id,"avatar",ok,()->{}));
