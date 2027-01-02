@@ -4,7 +4,7 @@ d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 if [ "${1:-}" != --built ]; then bash native/python/build.sh host;fi
 jar=${JSON_JAR:?set JSON_JAR to org.json-20250107.jar}
-javac -cp "$jar" -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,Versions,LocalProgram,VirtualDisk,YafTools,WasmProgram,X64Guest,YafKernel,ArchiveInfo}.java tests/PythonChecks.java
+javac -cp "$jar" -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,Versions,LocalProgram,VirtualDisk,RuntimeProbe,YafTools,WasmProgram,X64Guest,YafKernel,ArchiveInfo}.java tests/PythonChecks.java
 check_python(){ timeout 9 java -cp "$d:$jar" local.yaf.studio.Sandbox "$@"; }
 check_python 'print(sum([n*n for n in range(10)]))' 0 285
 check_python 'print("Привет", 6*7)' 0 'Привет 42'

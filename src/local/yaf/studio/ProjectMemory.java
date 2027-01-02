@@ -29,8 +29,13 @@ final class ProjectMemory {
             String saved=p.getString(k,"[]");
             Experience memory=new Experience(saved,System.currentTimeMillis());
             if(history!=null)memory.observe(history,status);
-            memory.validate(target->LocalProgram.isProgram(target)?AgentChecklist.fingerprint(w,"run "+target):
-                stamp(e.getPackageManager().getPackageInfo(target,0)),p.getBoolean("allow/appInfo",false));
+            memory.validate(target->{
+                if(target.startsWith("tools/")){
+                    if(target.endsWith(".yaf.json")&&!new YafTools(w,target).status().optBoolean("registered"))return null;
+                    return AgentChecklist.fingerprint(w,"run "+target);
+                }
+                return stamp(e.getPackageManager().getPackageInfo(target,0));
+            },p.getBoolean("allow/appInfo",false));
             if(!k.equals(key(p))||!allowed(p)||!p.getBoolean("allow/"+k,false))return "";
             String fresh=memory.save();
             if(!saved.equals(fresh))p.edit().putString(k,fresh).apply();
@@ -45,7 +50,7 @@ final class ProjectMemory {
         boolean on=p.getBoolean("allow/"+k,false);
         String rows=new Experience(p.getString(k,"[]"),System.currentTimeMillis()).hints();
         new android.app.AlertDialog.Builder(d).setTitle("Память агента • "+p.getString("project","Studio"))
-            .setMessage((on?"Включена":"Выключена")+". В режиме Auto с контекстом GPT получает до 8 записей за 30 дней во всех чатах этого проекта и папки. В памяти остаются пути программ, форматы примеров, отметки проверок, имена пакетов, XML-ресурсов и маршрутов. Перед отправкой Studio сверяет код и версии приложений. Отключение сохраняет записи. Очистка не удаляет историю чатов.\n\nСохранено"+(rows.isEmpty()?" • пока пусто":rows))
+            .setMessage((on?"Включена":"Выключена")+". В режиме Auto с контекстом GPT получает до 8 записей за 30 дней во всех чатах этого проекта и папки. В памяти остаются пути программ и пакетов инструментов, форматы примеров, отметки проверок, имена пакетов, XML-ресурсов и маршрутов. Перед отправкой Studio сверяет код и версии приложений. Отключение сохраняет записи. Очистка не удаляет историю чатов.\n\nСохранено"+(rows.isEmpty()?" • пока пусто":rows))
             .setPositiveButton(on?"Выключить":"Включить",(dialog,id)->{
                 if(d.locked()||!k.equals(key(p)))return;
                 if(!on&&!allowed(p)){d.toast("Сначала выбери Auto → С контекстом.");return;}

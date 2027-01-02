@@ -59,13 +59,17 @@ final class YafTools {
         return new JSONObject().put("registered",false).put("hash",hash).put("runs",0);
     }
     String register(Runner runner)throws Exception{
+        // A failed or interrupted re-test must never leave the old receipt usable.
+        JSONObject state=status().put("registered",false).put("testsPassed",0);
+        Workspace.atomic(receipt,state.toString());
         for(int i=0;i<tests.length();i++){
             Workspace.check();
             JSONObject t=tests.getJSONObject(i);
             LocalProgram.Result result=runner.run(bind(t.getJSONObject("input")));
-            if(result.code!=0||!result.text.trim().equals(t.getString("expected")))throw new IOException("Test "+(i+1)+" failed, exit "+result.code);
+            if(result.code!=0||!result.text.trim().equals(t.getString("expected")))throw new IOException(
+                "Test "+(i+1)+" failed, exit "+result.code+" • "+result.text.substring(0,Math.min(240,result.text.length())));
         }
-        JSONObject state=status().put("registered",true).put("testsPassed",tests.length()).put("version",version)
+        state.put("registered",true).put("testsPassed",tests.length()).put("version",version)
             .put("testedAt",System.currentTimeMillis());
         Workspace.atomic(receipt,state.toString());
         return state.toString();

@@ -25,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("probe_runtime","runtime");
             add("check_program","program","filename","sample","expected");
             add("scene_page","month","query","offset");
             add("view_image","path");
@@ -197,6 +198,20 @@ final class ToolRegistry {
             return "Проверить перед завершением • "+Delivery.quotas(arg);
         }
         if(e.remote&&name.matches("register_tool|use_tool|tool_catalog|index|yaf|checkpoint|versions|version_diff|restore_version"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.equals("probe_runtime")){
+            if(!arg.matches("QuickJS|MicroPython"))throw new Cloud.Issue("Выбери QuickJS или MicroPython.");
+            if(!AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))
+                e.broker.approve("Проверить "+arg+"?", "Изолированный тест без пользовательских файлов.",false,true);
+            e.broker.scope();
+            if(shell==null)shell=new YafShell(this);
+            if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Проверка отложена из-за нагрузки.");
+            boolean py=arg.equals("MicroPython");
+            e.record("Проверка среды • "+arg);
+            LocalProgram.Result result=Sandbox.execute(e,RuntimeProbe.code(py),py);
+            e.guard();
+            try{return RuntimeProbe.report(py,result);}
+            catch(java.io.IOException invalid){throw new Cloud.Issue("Проверка "+arg+" не пройдена. Попробуй другую среду.");}
+        }
         if(name.matches("use_tool|register_tool")){
             try{
                 YafTools t=new YafTools(w,arg);

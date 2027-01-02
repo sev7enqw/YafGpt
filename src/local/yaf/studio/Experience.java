@@ -25,7 +25,10 @@ final class Experience {
     }
     void put(String kind,String target,String stamp,String detail,long time)throws JSONException{
         if(time<0||time>now||now-time>=TTL)return;
-        if(kind.matches("run|check_program")){
+        if(kind.equals("package")){
+            if(!target.matches("tools/[\\p{L}0-9_-]{1,60}[.]yaf[.]json")||!stamp.matches("[a-zA-Z0-9+/]{43}=")
+                ||!detail.matches("tests=[1-5]|exit 0"))return;
+        }else if(kind.matches("run|check_program")){
             if(!LocalProgram.isProgram(target)||!stamp.matches("[a-zA-Z0-9+/]{43}="))return;
             if(!detail.isEmpty()&&(!kind.equals("check_program")||!detail.matches(FORMATS)))return;
         }else{
@@ -59,10 +62,21 @@ final class Experience {
             JSONObject call=pending.remove(id);
             if(call==null)continue;
             String kind=call.getString("name");
-            if(!kind.matches("run|check_program|apk_layout|app_routes"))continue;
+            if(!kind.matches("register_tool|use_tool|run|check_program|apk_layout|app_routes"))continue;
             JSONObject out=new JSONObject(row.getString("output"));
             if(out.optBoolean("notDispatched"))continue;
             String value=out.optString("result");
+            if(kind.matches("register_tool|use_tool")){
+                String path=new JSONObject(call.getString("arguments")).getString("path");
+                if(!out.optBoolean("ok")){entries.remove("package "+path);continue;}
+                if(!finished)continue;
+                if(kind.equals("register_tool")){
+                    JSONObject receipt=new JSONObject(value);
+                    if(receipt.optBoolean("registered"))put("package",path,out.getString("projectDigest"),
+                        "tests="+receipt.getInt("testsPassed"),now);
+                }else if(value.startsWith("exit 0 "))put("package",path,out.getString("projectDigest"),"exit 0",now);
+                continue;
+            }
             if(kind.matches("run|check_program")){
                 boolean test=kind.equals("check_program");
                 JSONObject args=new JSONObject(call.getString("arguments"));
@@ -110,7 +124,7 @@ final class Experience {
         while(it.hasNext()){
             JSONObject row=it.next();
             String target=row.optString("target");
-            if(!apps&&!LocalProgram.isProgram(target)){it.remove();continue;}
+            if(!apps&&!LocalProgram.isProgram(target)&&!row.optString("kind").equals("package")){it.remove();continue;}
             try{if(!row.optString("stamp").equals(probe.current(target)))it.remove();}
             catch(Exception unavailable){it.remove();}
         }

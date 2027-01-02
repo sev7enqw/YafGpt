@@ -1,3 +1,13 @@
+# 0.32.0-dev · 50
+
+Собраны debug с -PmemoryInstall, release и probe с -PagentLab. Использованы готовые JNI-библиотеки. Прошли tests/check.sh, tests/loop.sh, tests/schema.py, tests/recovery.py, tests/native.sh, tests/python.sh --built, tests/apk.sh и tests/palette.sh. В тестах на компьютере запущены обе проверки среды, повторная регистрация с ошибкой, запрет запуска после неё и восстановление после успешной проверки. ExperienceChecks проверяет сохранение сведений о пакетах, повтор регистрации после правки и раздельный учёт ошибок на разных входах.
+
+Для запуска обеих проверок в изолированных процессах эмулятора API 29 используй тестовый пакет и команду
+
+`adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite runtime`
+
+Ожидаются строки YafTest с отчётами QuickJS и MicroPython и результат теста памяти. Тест не использует авторизацию или живую модель.
+
 # 0.31.0-dev · 49
 
 Собраны assembleDebug с -PmemoryInstall, assembleRelease и assembleProbe с -PagentLab. Использованы готовые JNI-библиотеки. Прошли tests/check.sh, tests/loop.sh, tests/schema.py, tests/recovery.py, tests/native.sh, tests/python.sh --built, tests/apk.sh и tests/palette.sh.

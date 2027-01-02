@@ -428,6 +428,15 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("runtime".equals(getIntent().getStringExtra("suite"))){
+                    if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu"))throw new IOException();
+                    for(boolean py:new boolean[]{false,true}){
+                        LocalProgram.Result result=Sandbox.execute(this,RuntimeProbe.code(py),py);
+                        Log.i("YafTest","PASS "+RuntimeProbe.report(py,result));
+                    }
+                    memory();
+                    return;
+                }
                 if("memory".equals(getIntent().getStringExtra("suite"))){memory();return;}
                 if("pages".equals(getIntent().getStringExtra("suite"))){photoPages();return;}
                 if("theme".equals(getIntent().getStringExtra("suite"))){

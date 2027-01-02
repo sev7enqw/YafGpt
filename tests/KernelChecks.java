@@ -59,12 +59,19 @@ public class KernelChecks {
         w.write(tool,manifest.toString());
         YafTools t=new YafTools(w,tool);
         YafTools.Runner runner=code->new LocalProgram.Result(Sandbox.evaluate(code.getBytes(StandardCharsets.UTF_8)),0);
+        check(new JSONObject(RuntimeProbe.report(false,runner.run(RuntimeProbe.code(false))))
+            .getJSONObject("availableGlobals").getBoolean("JSON"));
         JSONObject data=new JSONObject("{number:'8',factor:9}");
         denied(()->t.execute(data,runner));
         t.register(runner);
         check(t.execute(data,runner).text.trim().equals("72"));
         check(new YafTools(w,tool).status().getInt("runs")==1);
         denied(()->t.execute(new JSONObject("{number:'1',factor:200}"),runner));
+        denied(()->t.register(code->runner.run("print(0)")));
+        denied(()->t.execute(data,runner));
+        t.register(runner);
+        check(t.execute(data,runner).text.trim().equals("72"));
+        System.out.println("PASS JS capabilities, revoked failed registration, repaired tool");
         w.write(tool,manifest.put("code","print(0)").toString());
         YafTools changed=new YafTools(w,tool);
         denied(()->changed.register(runner));denied(()->changed.execute(data,runner));

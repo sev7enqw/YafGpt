@@ -214,7 +214,7 @@ final class Delivery {
     }
     boolean review(String last){
         return !blocked&&!reviewed&&(!missing().isEmpty()||undeclaredInspection()||downloadOnly()||source&&expected.isEmpty()&&last.matches(
-            "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|environment|read|fs_list"));
+            "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|probe_runtime|environment|read|fs_list"));
     }
     static int[][] cuts(String ranges,int count){
         if(count<1||count>120||ranges.length()>2400)throw new IllegalArgumentException();
@@ -244,6 +244,7 @@ final class Delivery {
     static String description(String tool){
         switch(tool){
             case "scene_page":return "Искать по содержанию страницы фото YYYY-MM. Согласие на миниатюры отдельно. Возвращает совпадения с путями и next, начинай с 0.";
+            case "probe_runtime":return "Проверь на устройстве доступность модулей MicroPython или встроенных объектов QuickJS. runtime строго MicroPython или QuickJS.";
             case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";
             case "app_routes":return "Проверить для видимого приложения доступные фоновые действия и форматы Android. Учитывай eligible.";
             case "routes":return "Возможные действия для конкретных файлов проекта. Пути через |.";

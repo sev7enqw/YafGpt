@@ -24,6 +24,6 @@ javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{BridgeHistory,
 timeout 45 java -cp "$jar:$d" local.yaf.studio.TaskSpaceChecks "$d"
 timeout 45 java -cp "$jar:$d" local.yaf.studio.AgentNativeChecks "$d"
 unzip -t out/task-space.zip
-javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{ArchiveInfo,WasmProgram,X64Guest,YafKernel,YafTools}.java tests/KernelChecks.java
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{ArchiveInfo,WasmProgram,X64Guest,YafKernel,RuntimeProbe,YafTools}.java tests/KernelChecks.java
 if [ -z "${TEST_APK:-}" ] && [ ! -f out/Studio.apk ]; then TEST_APK=build/outputs/apk/debug/YafGptStudio-debug.apk; fi
 timeout 45 java -cp "$jar:$d" local.yaf.studio.KernelChecks "$d" "${TEST_APK:-out/Studio.apk}"

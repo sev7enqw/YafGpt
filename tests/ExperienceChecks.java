@@ -59,6 +59,34 @@ public class ExperienceChecks {
         check(memory.entries.size()==8&&!memory.hints().contains("screen0 "));
         memory.validate(pkg->{throw new AssertionError();},false);
         check(memory.entries.isEmpty());
+        String tool="tools/demo.yaf.json";
+        w.write(tool,"fixture");
+        String hash=AgentChecklist.fingerprint(w,"run "+tool);
+        JSONArray actions=LoopChecks.call(10,"register_tool","{path:'tools/demo.yaf.json'}");
+        JSONObject result=new JSONObject().put("ok",true).put("projectDigest",hash)
+            .put("result","{registered:true,testsPassed:2}");
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c10").put("output",result.toString()));
+        memory.observe(actions,"COMPLETED");
+        memory.validate(target->hash,false);
+        check(memory.hints().contains("package tests=2"));
+        actions.put(LoopChecks.call(11,"patch","{path:'tools/demo.yaf.json'}").getJSONObject(0));
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c11").put("output","{ok:true}"));
+        check(!AgentOrchestrator.unverifiedRuns(actions).isEmpty());
+        actions.put(LoopChecks.call(12,"register_tool","{path:'tools/demo.yaf.json'}").getJSONObject(0));
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c12").put("output",result.toString()));
+        check(AgentOrchestrator.unverifiedRuns(actions).isEmpty());
+        actions.put(LoopChecks.call(13,"use_tool","{path:'tools/demo.yaf.json',input:'private'}").getJSONObject(0));
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c13")
+            .put("output",result.put("result","exit 0 • 2 private").toString()));
+        memory.observe(actions,"COMPLETED");
+        check(memory.hints().contains("package exit 0")&&!memory.save().contains("private"));
+        actions.put(LoopChecks.call(14,"use_tool","{path:'tools/demo.yaf.json',input:'other'}").getJSONObject(0));
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c14").put("output","{ok:false}"));
+        actions.put(LoopChecks.call(15,"use_tool","{path:'tools/demo.yaf.json',input:'private'}").getJSONObject(0));
+        actions.put(new JSONObject().put("type","function_call_output").put("call_id","c15").put("output",result.toString()));
+        check(AgentOrchestrator.unverifiedRuns(actions).size()==1);
+        memory.validate(target->null,false);
+        check(memory.entries.isEmpty());
         System.out.println("PASS project memory, provider loop, privacy, expiry, version and failure invalidation");
     }
 }

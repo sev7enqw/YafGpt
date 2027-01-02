@@ -26,6 +26,7 @@ class PythonChecks {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
         Workspace w=new Workspace(new File(args[0]),"Python");
+        System.out.println("PASS "+RuntimeProbe.report(true,run(RuntimeProbe.code(true))));
         String path="tools/total.yaf.json";
         w.write(path,java.nio.file.Files.readString(new File("examples/total.yaf.json").toPath()));
         YafTools t=new YafTools(w,path);
