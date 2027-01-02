@@ -314,9 +314,17 @@ final class ToolRegistry {
         }
         if(name.startsWith("fs_")){
             if(disk==null)disk=new PhoneDisk(e,w);
-            String report=disk.invoke(name,a);
-            projectObservation=disk.projectOnly;
-            return report;
+            // The same disk serves multiple calls. Never reuse the previous call's grant.
+            disk.projectOnly=false;
+            try{
+                String report=disk.invoke(name,a);
+                projectObservation=disk.projectOnly;
+                return report;
+            }catch(Cloud.Issue problem){
+                // Local diagnostics let the model repair a bad input without another prompt.
+                projectObservation=name.equals("fs_run")&&disk.projectOnly;
+                throw problem;
+            }
         }
         if(name.startsWith("web_")){
             if(web==null)web=new WebTools(e,w);

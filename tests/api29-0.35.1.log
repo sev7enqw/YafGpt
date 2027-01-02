@@ -1,0 +1,42 @@
+AOSP Android 10 API 29 x86_64. Isolated lab APK. Offline scripted provider.
+0.35.0-dev cold start failure
+E/ActivityManager( 3628): Timeout waiting for provider com.android.providers.calendar/10056 for provider com.android.calendar providerRunning=false caller=local.yaf.studio.lab/10116
+0.35.1-dev device, agent before the local fs_run error fix
+7891e734605145d2c96c97861a09efc86cb6390e10986960a9c3d514c694671c
+I/YafTest ( 2889): PASS Android device_actions without a calendar connection
+I/YafTest ( 2889): PASS Android MediaSession queue 17 -> 19 -> 17 (lab session)
+I/YafTest ( 2889): PASS Android CalendarContract insert, busy, duplicate and disconnect (scripted approval)
+I/YafTest ( 2889): PASS synthetic calendar removed
+I/YafTest ( 3278): PASS agent SQLite resume and replay protection
+0.35.1-dev first background_agent before the local fs_run error fix
+34bd78f4f3484761c19ed7a1e65bba5de14dc45e33b87b05471d27845c8b2d11
+E/YafTest ( 3492): java.io.IOException: unexpected permission
+0.35.1-dev updated background_agent
+3c8736344e15e3f871ad8d399383b3a59f3d3d57d7eedb64195a26b9fb6fb530
+I/ActivityTaskManager( 1938): START u0 {act=android.settings.SETTINGS cmp=com.android.settings/.homepage.SettingsHomepageActivity} from uid 10116
+I/YafTest ( 3755): Observed local fs_run error without a prompt, correcting input
+I/YafTest ( 3755): Инструмент • environment • dde99a19-4587-4437-96f6-83ff40c34b0d
+I/YafTest ( 3755):   "androidApi": 29,
+I/YafTest ( 3755):   "foreground": false,
+I/YafTest ( 3755): Шаг • environment • получен результат
+I/YafTest ( 3755): Инструмент • tree • 236fe792-8f20-41e5-ace7-975114f24d60
+I/YafTest ( 3755): left.csv
+I/YafTest ( 3755): right.csv
+I/YafTest ( 3755): Шаг • tree • получен результат
+I/YafTest ( 3755): Инструмент • write • c7d31626-9a9f-4894-bfda-d36ee2eb1412
+I/YafTest ( 3755): Шаг • write • получен результат
+I/YafTest ( 3755): Шаг восстановления связи • 1 из 3
+I/YafTest ( 3755): Инструмент • fs_list • 4cb1d6d0-34c6-4292-82ba-e0ba55b425bb
+I/YafTest ( 3755): Шаг • fs_list • получен результат
+I/YafTest ( 3755): Инструмент • fs_run • f60f9a4e-2186-40f4-b741-74d707386d85
+I/YafTest ( 3755): Шаг • fs_run • ошибка • Файл проекта не найден.
+I/YafTest ( 3755): Инструмент • fs_run • 00280db4-c6fa-4130-85ba-afbe464d8239
+I/YafTest ( 3755): QuickJS • exit 0 • 18031 мс
+I/YafTest ( 3755): Записано • sum.txt • 3 символов
+I/YafTest ( 3755): Проверено чтением • /work/sum.txt
+I/YafTest ( 3755): Шаг • fs_run • получен результат
+I/YafTest ( 3755): Инструмент • read • ee67b745-0257-4cdd-beef-385f7e345a3c
+I/YafTest ( 3755): 42
+I/YafTest ( 3755): Шаг • read • получен результат
+I/YafTest ( 3755): Ответ модели • AGENT COMPLETE
+I/YafTest ( 3755): PASS background agent: scripted model, batch, reconnect, virtual filesystem, saved program, isolated QuickJS, output 42

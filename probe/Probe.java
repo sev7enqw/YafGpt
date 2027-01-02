@@ -646,7 +646,10 @@ public class Probe extends Activity {
                     Log.i("YafTest","PASS isolated MicroPython, denied modules and open, timeout, fresh QuickJS");
                     return;
                 }
-                if("agent".equals(getIntent().getStringExtra("suite"))){agentTest();return;}
+                if("background_agent".equals(getIntent().getStringExtra("suite"))){
+                    if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu"))throw new IOException("offline emulator only");
+                    agentTest();return;
+                }
                 if("web".equals(getIntent().getStringExtra("suite"))){webTest();return;}
                 if("chat".equals(getIntent().getStringExtra("suite"))){chatTest();return;}
                 if("diagnostics".equals(getIntent().getStringExtra("suite"))){
@@ -832,6 +835,12 @@ public class Probe extends Activity {
             }
             JSONObject out=new JSONObject(history.getJSONObject(history.length()-1).getString("output"));
             String value=out.optString("result");
+            if(n==5){
+                if(out.optBoolean("ok")||out.optString("error").isEmpty()||out.optString("error").contains("withheld"))
+                    throw new IOException("expected a local file error");
+                Log.i("YafTest","Observed local fs_run error without a prompt, correcting input");
+                return call(6,"fs_run","program","/work/tools/sum.js","paths","/work/left.csv|/work/right.csv","destination","/work/sum.txt");
+            }
             if(!out.optBoolean("ok"))throw new Cloud.Issue("Probe error "+out);
             switch(n){
                 case 1:
@@ -841,9 +850,9 @@ public class Probe extends Activity {
                 case 3:return call(4,"fs_list","path","/work/tools","offset","0");
                 case 4:
                     if(!value.contains("tools/sum.js"))break;
-                    return call(5,"fs_run","program","/work/tools/sum.js","paths","/work/left.csv|/work/right.csv","destination","/work/sum.txt");
-                case 5:return call(6,"read","path","sum.txt");
-                case 6:
+                    return call(5,"fs_run","program","/work/tools/sum.js","paths","/work/left.csv|/work/missing.csv","destination","/work/sum.txt");
+                case 6:return call(7,"read","path","sum.txt");
+                case 7:
                     if(!value.trim().equals("42"))break;
                     return new JSONArray().put(new JSONObject().put("type","message").put("content",
                         new JSONArray().put(new JSONObject().put("text","AGENT COMPLETE"))));
