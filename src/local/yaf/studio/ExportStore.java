@@ -21,7 +21,7 @@ final class ExportStore {
     }
     static <T> Result<T> save(File dir,String name,Writer writer,Guard guard,Publisher<T> publisher)throws Exception{
         guard.check();
-        if(!name.matches("Yaf-[a-f0-9]{8}[.](png|pdf|zip|mp4)"))throw new IOException("name");
+        if(!name.matches("Yaf-[a-f0-9]{8}[.](png|pdf|zip|mp4|apk)"))throw new IOException("name");
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("exports");
         File staged=File.createTempFile("pending-", ".tmp",dir);
         try{

@@ -1,0 +1,11 @@
+ARSCLib 1.4.0
+Copyright REAndroid contributors
+https://github.com/REAndroid/ARSCLib
+Apache License, Version 2.0. Bundled Android framework APK data is excluded.
+
+Android apksig 8.8.2
+Copyright The Android Open Source Project
+https://android.googlesource.com/platform/tools/apksig/
+Apache License, Version 2.0.
+
+See Apache-2.0.txt for the license text.

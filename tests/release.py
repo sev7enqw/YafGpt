@@ -46,3 +46,8 @@ with zipfile.ZipFile(apk) as z:
             loads = [h for h in headers if h[0]==1]
             assert loads and all(h[7]>=16384 and (h[3]-h[2])%16384==0 and h[1]&3!=3 for h in loads),path
         print("PASS",abi,"three ELF libraries, 16 KiB alignment, no writable executable LOAD")
+with zipfile.ZipFile(apk) as z:
+    assert not any(n.startswith("frameworks/android/") and n.endswith(".apk") for n in z.namelist())
+    assert "assets/licenses/APK-tools.txt" in z.namelist()
+    assert "android.permission.REQUEST_INSTALL_PACKAGES" not in tree
+    print("PASS APK tools license, no embedded framework APKs or installer permission")

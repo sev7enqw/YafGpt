@@ -24,3 +24,10 @@ Build: native/wasm/build.sh, CMakeLists.txt, bridge.c. Interpreter only. No WASI
 ## 0.25.0-dev
 
 com.android.tools.build:apksig:8.8.2 from Google Maven. Apache-2.0. See src/main/assets/licenses/apksig.txt. Used in ApkSeal for APK v2 signing and verification. The local signing key is created by Android Keystore for one build and deleted in a finally block. No private key is written to the project.
+
+## 0.33.0-dev
+
+
+* io.github.reandroid:ARSCLib:1.4.0, Apache-2.0. Maven Central SHA-256 0cc95b160ba4c731a5cadb455f32b79f4e64b4160bc5ec3e5183ea3676b385ce. https://github.com/REAndroid/ARSCLib. Only resource operations are invoked. Packaged framework APKs excluded.
+* com.android.tools.build:apksig:8.8.2, Apache-2.0. Google Maven SHA-256 c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89. https://android.googlesource.com/platform/tools/apksig/. Android signing constraints https://developer.android.com/studio/publish/app-signing.
+* Both licenses are included in assets/licenses. Test fixture fonts from the host are not part of Studio. The example archive carries the DejaVu license separately.

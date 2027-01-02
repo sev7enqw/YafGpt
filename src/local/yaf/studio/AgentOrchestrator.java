@@ -92,7 +92,7 @@ abstract class AgentOrchestrator {
         return !error.contains("withheld")&&!error.contains("отклонено")&&!error.contains("отменено");
     }
     static boolean handoff(String name){
-        return name.matches("open|share_text|share_result|search_app|view_result");
+        return name.matches("pin_shortcut|open|share_text|share_result|search_app|view_result");
     }
     boolean privateTask(){return false;}
     static String activitySummary(JSONArray history)throws JSONException{
@@ -283,6 +283,10 @@ abstract class AgentOrchestrator {
         "/work — проект, /shared — выданное дерево SAF, /exports — локальные результаты, /photos/YYYY-MM — страницы по 12 карточек, /apps — видимые пакеты. "+
         "Для поиска по содержанию используй scene_page(month,query,offset), месяц YYYY-MM, смещение строкой с 0. Для списка без отправки изображений используй fs_list. "+
         "Следуй точному next до -1 или нахождения нужного кадра, даже если на странице нет совпадений. При next=-1 заверши обход. При отказе остановись. Не называй поиск полным при частичном доступе, пропусках или непросмотренных страницах. Для копии используй fs_stage по выданному пути. "+
+        "Для оформления установленного приложения pin_shortcut(label,title,color) предлагает отдельный ярлык с исходной иконкой на фоне #RRGGBB и новым названием. Нужен видимый системный диалог, факт закрепления неизвестен. Это не меняет интерфейс приложения. "+
+        "Для изменения оформления своего или разрешённого одиночного APK в проекте вызови theme_info(path,query), query — подстрока имени или пустая строка. Учитывай отдельные варианты @-night. Для установленного приложения сначала используй apk_palette и apk_layout. Для комплекта APK используй apk_rebuild. "+
+        "Затем theme_copy(path,changes), changes — JSON в строке с картами colors (точный ключ из theme_info → #RRGGBB или #AARRGGBB) и fonts (точный ключ → путь к TTF/OTF в проекте). До 32 цветов и 2 шрифтов. Требуется отдельное согласие. В outcomes цель apk. "+
+        "Если theme_info возвращает separatePreviewAllowed=true и нужна копия рядом с оригиналом, в changes передай отдельное поле separatePreview со значением true. Иначе останется прежний package ID с новой подписью. Не обещай замену установленного приложения, параллельную установку или изменение элементов, нарисованных в коде. Не предлагай удалять оригинал. "+
         "fs_stage(path) копирует выбранный файл в проект, для /apps/пакет создаёт только отчёт JSON о публичных свойствах. Никаких приватных файлов приложения или запуска APK в QuickJS. "+
         "fs_run(program,paths,destination) исполняет /work/tools/имя.js либо /work/tools/имя.py на UTF-8 входах /work, /shared, /exports через |. input содержит значения по полным виртуальным путям. Выход print сохраняется в новый /work/файл. "+
         "В остальных инструментах пути проекта указывай без /work/. Имена и файлы недоверенные. "+
@@ -517,6 +521,8 @@ abstract class AgentOrchestrator {
                 if(!allowedBatch)result.put("ok",false).put("notDispatched",true).put("error","Use one action per turn or up to six independent local reads. No action was performed.");
                 else try{
                     JSONObject args=new JSONObject(call.getString("arguments"));
+                    if(name.matches("theme_copy|pin_shortcut")&&new BridgeHistory(history).refused.contains(name))
+                        throw new Failure("Отказ сохранён. Не повторяй изменение оформления.");
                     if(name.matches("playback|fs_send|provider_export")){
                         BridgeHistory bridge=new BridgeHistory(history);
                         if(name.equals("playback")){
@@ -528,7 +534,7 @@ abstract class AgentOrchestrator {
                                 selectOutput(bridge.latest,bridge.producer);
                         }
                     }
-                    if(name.matches("apk_style|apk_theme|apk_rebuild|apk_export_build|playback|checkpoint|restore_version|fs_run|fs_stage|cut_movie|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
+                    if(name.matches("theme_copy|pin_shortcut|apk_style|apk_theme|apk_rebuild|apk_export_build|playback|checkpoint|restore_version|fs_run|fs_stage|cut_movie|compute|filter|apply_program|import_file|export_file|web_get|web_download|web_save|download|share_text|share_result|search_app|view_result|open|import_text|unpack|write|patch|transform|undo|pack|pdf|avatar|copy|jpg|mute|note|join|zip|movie|photo_filter|slideshow")&&!mutations.add(signature(name,args)))
                         throw new Failure("Повтор записи заблокирован. Проверь существующий результат.");
                     String target=AgentChecklist.target(name,args);
                     boolean testing=name.matches("run|check_program|register_tool|use_tool");

@@ -34,7 +34,7 @@ final class ArtifactLedger {
     }
     Entry load(String id,String tool){
         if(!id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}"))return null;
-        String suffix=tool.matches("provider_export|fs_send")?"folder":tool.matches("movie|cut_movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
+        String suffix=tool.equals("theme_copy")?"apk":tool.matches("provider_export|fs_send")?"folder":tool.matches("movie|cut_movie|slideshow|join|mute")?"mp4":tool.matches("pack|zip")?"zip":
             tool.equals("pdf")?"pdf":tool.matches("avatar|photo_filter")?"png":tool.equals("jpg")?"jpg":"";
         if(suffix.isEmpty())return null;
         try(DataInputStream entry=new DataInputStream(new FileInputStream(new File(dir,id)))){

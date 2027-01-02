@@ -2,12 +2,13 @@ plugins { id 'com.android.application' version '8.8.2' }
 android {
     namespace 'local.yaf.studio'
     compileSdk 35
+    packaging { resources { excludes += ['frameworks/android/*.apk'] } }
     defaultConfig {
         applicationId 'local.yaf.studio'
         minSdk 29
         targetSdk 35
-        versionCode 50
-        versionName '0.32.0-dev'
+        versionCode 51
+        versionName '0.33.0-dev'
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'
@@ -16,6 +17,7 @@ android {
     }
 }
 dependencies {
+    implementation 'io.github.reandroid:ARSCLib:1.4.0'
     implementation 'com.android.tools.build:apksig:8.8.2'
     implementation 'org.jsoup:jsoup:1.18.3'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

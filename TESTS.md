@@ -1,3 +1,26 @@
+# 0.33.0-dev · 51 · оформление APK
+
+Linux x86_64, JDK 21, Gradle 8.10.2, Android SDK 35, AGP 8.8.2, NDK r27c. Для теста на хосте нужны org.json 20250107 в JSON_JAR, два системных TTF DejaVu Sans и Serif (можно задать FONT_BEFORE и FONT_AFTER), zip, unzip, keytool и Android Build Tools 35.0.0. Сначала соберите Studio для загрузки зависимостей.
+
+```bash
+./gradlew -PagentLab assembleProbe assembleRelease
+APK_EVIDENCE="$PWD/out/palette-lab" bash tests/apk-theme.sh
+bash tests/apk.sh
+bash tests/palette.sh
+bash tests/loop.sh
+bash tests/check.sh
+python3 tests/recovery.py
+python3 tests/schema.py
+TEST_APK=out/Studio.apk bash tests/native.sh
+python3 tests/release.py out/Studio.apk /path/to/Studio-0.23.0.apk
+```
+
+Release подписан вне репозитория. Подпись совпала с локальной сборкой 0.23.0. Проверены API 29/35, выравнивание ELF, отсутствие REQUEST_INSTALL_PACKAGES и вложенных framework APK. Сценарные проверки охватывают запрет ложного успеха после theme_info, отсутствие подтверждения для удалённого результата, отказ после восстановления и неподтверждённое закрепление ярлыка.
+
+Тест apk-theme.sh компилирует собственное приложение Palette Lab через AAPT2, javac и D8, использует два временных ключа и вызывает тот же Java-код ApkTheme и ApkBuilder, что и Studio. Проверены обе подписи v2 результата. У styled.apk ресурсы surface и title изменились с #FFFFEEEE и #FF222222 на #FF112233 и #FFFFFFAA. Значение surface@-night осталось #FF443333. Байты изменённого body.ttf совпадают с DejaVu Serif. DEX и манифест styled.apk совпадают с исходными байт в байт. У preview.apk изменены цвет и ID на local.yaf.palette.yafpreview. Подтверждены исходный класс запуска и неизменный DEX. Входной файл не менялся. Отрицательные тесты проверили разрешения в манифесте, неизвестный ресурс, недопустимое поле изменений, отсутствие реального изменения, повреждённый шрифт и выход за пределы проекта.
+
+Физического устройства в adb нет. Аппаратные тесты для этой версии не выполнялись. Проверка на телефоне должна охватить закрепление и отклонение ярлыка, ручной выбор ресурсов, подпись через Android Keystore, публикацию, отмену, доступ после перезапуска, установку и визуальное сравнение тестового приложения на API 29 и 34+. Живые запросы к OpenAI не выполнялись. Сборка с изменённой подписью и тем же ID не предназначена для обновления оригинала.
+
 # 0.32.0-dev · 50
 
 Собраны debug с -PmemoryInstall, release и probe с -PagentLab. Использованы готовые JNI-библиотеки. Прошли tests/check.sh, tests/loop.sh, tests/schema.py, tests/recovery.py, tests/native.sh, tests/python.sh --built, tests/apk.sh и tests/palette.sh. В тестах на компьютере запущены обе проверки среды, повторная регистрация с ошибкой, запрет запуска после неё и восстановление после успешной проверки. ExperienceChecks проверяет сохранение сведений о пакетах, повтор регистрации после правки и раздельный учёт ошибок на разных входах.

@@ -5,9 +5,9 @@ import java.util.*;
 
 /** Reconstruct only paired executor observations. The model never supplies a source receipt. */
 final class BridgeHistory {
-    static final String OUTPUTS="avatar|photo_filter|jpg|cut_movie|movie|join|mute|slideshow|pack|zip|pdf";
+    static final String OUTPUTS="theme_copy|avatar|photo_filter|jpg|cut_movie|movie|join|mute|slideshow|pack|zip|pdf";
     static final String COPIES="fs_send|provider_export";
-    final Set<String> copied=new HashSet<>();
+    final Set<String> copied=new HashSet<>(),refused=new HashSet<>();
     String latest="",producer="";
     boolean blockedCopy,blockedPlayer,unconfirmed;
     static String source(String name,JSONObject args){
@@ -39,6 +39,12 @@ final class BridgeHistory {
             if(out.optBoolean("notDispatched"))continue;
             String name=call.optString("name");
             boolean ok=out.optBoolean("ok");
+            if(name.matches("theme_copy|pin_shortcut")&&!ok){
+                String error=out.optString("error").toLowerCase(Locale.ROOT);
+                if(error.contains("отклон")||error.contains("отмен")||error.contains("withheld")){
+                    refused.add(name);unconfirmed=true;
+                }
+            }
             if(name.matches(OUTPUTS)){
                 latest=ok?out.optString("receipt"):"";
                 producer=latest.isEmpty()?"":name;

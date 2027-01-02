@@ -339,6 +339,9 @@ final class ChatSurface {
             case "write":case "patch":return "Изменения";
             case "check_program":return "Проверка программы на примере";
             case "js":case "run":case "analyze":case "transform":return "Выполнение кода";
+            case "pin_shortcut":return "Ярлык приложения";
+            case "theme_info":return "Ресурсы APK";
+            case "theme_copy":return "Сборка копии APK";
             case "player":return "Состояние плеера";
             case "playback":return "Управление воспроизведением";
             case "provider_export":case "fs_send":return "Передача и проверка копии";

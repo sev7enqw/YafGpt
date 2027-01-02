@@ -85,6 +85,22 @@ final class Delivery {
             if(out.optBoolean("notDispatched"))continue;
             JSONObject args;
             try{args=new JSONObject(call.getString("arguments"));}catch(JSONException bad){args=new JSONObject();}
+            if(name.equals("theme_copy")){
+                attemptedBuild=true;
+                require("apk");
+                String target="file:"+args.optString("path");
+                String receipt=out.optString("receipt");
+                if(out.optBoolean("ok")&&!receipt.isEmpty()&&verify.valid(receipt,name)){
+                    failedBuilds.remove(target);
+                    confirmed("apk",receipt);
+                }else{
+                    failedBuilds.add(target);
+                    if(out.optBoolean("ok"))invalidReceipt=true;
+                    String err=out.optString("error").toLowerCase(Locale.ROOT);
+                    if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
+                }
+                continue;
+            }
             boolean build=name.matches("apk_style|apk_theme|apk_rebuild");
             String app=args.optString("app").trim().toLowerCase(Locale.ROOT);
             if(build){
@@ -146,7 +162,7 @@ final class Delivery {
                     failedBuilds.remove(app);
                     done.add("apk");
                 }else invalidReceipt=true;
-            }else if(name.matches("apk_palette|apk_layout|apk_manifest|apk_tree|apk_list|apk_diff")){
+            }else if(name.matches("theme_info|apk_palette|apk_layout|apk_manifest|apk_tree|apk_list|apk_diff")){
                 inspectedApk=true;
                 done.add("inspection");
             }else if(name.matches("apk_patch|apk_customize|apk_export_build")){
@@ -260,7 +276,8 @@ final class Delivery {
         if(mime.equals("image/webp"))return new String[]{"slideshow","export_file","pack"};
         if(mime.startsWith("audio/"))return new String[]{"slideshow","cut_movie","export_file","pack"};
         if(mime.startsWith("video/"))return new String[]{"movie","cut_movie","export_file","pack"};
-        if(mime.equals("application/zip")||mime.equals("application/vnd.android.package-archive"))
+        if(mime.equals("application/vnd.android.package-archive"))return new String[]{"theme_info","theme_copy","apk_manifest","archive_info"};
+        if(mime.equals("application/zip"))
             return new String[]{"archive_info","unpack","export_file"};
         if(mime.startsWith("text/")||mime.matches("application/(json|xml|javascript)"))
             return new String[]{"read","check_program","apply_program","transform","pdf","pack","export_file"};

@@ -13,6 +13,7 @@ final class Inbox {
         return f;
     }
     static String mime(File f){
+        if(f.getName().toLowerCase(Locale.ROOT).endsWith(".apk"))return "application/vnd.android.package-archive";
         String type=java.net.URLConnection.guessContentTypeFromName(f.getName().toLowerCase(Locale.ROOT));
         return type==null?"application/octet-stream":type;
     }

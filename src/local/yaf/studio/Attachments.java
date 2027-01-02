@@ -48,6 +48,12 @@ final class Attachments {
             t.setContentDescription("Убрать из сообщения "+path);
             t.setOnClickListener(v->{paths.remove(path);save();ui.sendState();d.toast("Убрано из сообщения. Копия осталась в проекте.");});
             d.addChip(row,t);
+            if(path.toLowerCase(Locale.ROOT).endsWith(".apk")){
+                TextView edit=ui.label("Оформление APK",14,Desk.ACC);
+                edit.setBackground(d.touch(0xff304954));ui.pad(edit,12,10);
+                edit.setOnClickListener(v->{if(!copying)ThemePanel.open(d,ui.project(),path,new ArrayList<>(paths));});
+                d.addChip(row,edit);
+            }
         }
         if(copying){TextView status=ui.label("Копирование…",14,Desk.MUTED);ui.pad(status,12,10);row.addView(status);}
     }

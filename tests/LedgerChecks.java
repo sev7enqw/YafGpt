@@ -14,6 +14,8 @@ public class LedgerChecks {
         ArtifactLedger resumed=new ArtifactLedger(root,42);
         ArtifactLedger.Open ok=uri->new ByteArrayInputStream(source);
         check(resumed.verify(id,"avatar",ok,()->{}));
+        String apk=ledger.save("Yaf-abcdef12.apk","local",3,MessageDigest.getInstance("SHA-256").digest(source));
+        check(resumed.verify(apk,"theme_copy",ok,()->{})&&!resumed.verify(id,"theme_copy",ok,()->{}));
         String copy=ledger.save("copy.folder","provider",3,MessageDigest.getInstance("SHA-256").digest(source));
         check(resumed.load(id,"avatar").name.endsWith(".png"));
         check(resumed.verify(copy,"fs_send",ok,()->{})&&resumed.verify(copy,"provider_export",ok,()->{}));

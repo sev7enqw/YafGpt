@@ -50,7 +50,7 @@ public class Desk extends Activity {
     String project=prefs.getString("project","Studio");
     new Thread(()->{
         File dir=new File(new File(getFilesDir(),"exports"),project);
-        File[] items=dir.listFiles(f->f.isFile()&&f.getName().matches("Yaf-[a-f0-9]{8}[.](png|pdf|zip|mp4)"));
+        File[] items=dir.listFiles(f->f.isFile()&&f.getName().matches("Yaf-[a-f0-9]{8}[.](png|pdf|zip|mp4|apk)"));
         if(items!=null)Arrays.sort(items,(a,b)->Long.compare(b.lastModified(),a.lastModified()));
         String[] labels=new String[items==null?0:items.length];
         for(int i=0;i<labels.length;i++)labels[i]=items[i].getName()+"  •  "+items[i].length()+" Б";
@@ -472,6 +472,9 @@ public class Desk extends Activity {
                 add(page,goal);
                 AlertDialog dialog=new AlertDialog.Builder(this).setTitle(data.optString("label")).setView(scrollable)
                     .setNegativeButton("Закрыть",null).create();
+                if(ThemePanel.supports(this))button(page,"Свой ярлык на рабочем столе",v->{
+                    dialog.dismiss();ThemePanel.launcher(this,pkg,data.optString("label"));
+                });
                 button(page,"Показать последний результат в этом приложении",v->{
                     dialog.dismiss();
                     select(0);launch("/view_result "+pkg);

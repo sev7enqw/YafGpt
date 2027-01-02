@@ -32,6 +32,20 @@ public class BridgeChecks {
         h.put(new JSONObject().put("type","function_call_output").put("call_id",id).put("output",data));
     }
     static void evidence()throws Exception{
+        JSONArray app=AgentOrchestrator.initial("customize","");
+        event(app,"outcomes","{kinds:'apk'}","{ok:true}");
+        event(app,"theme_info","{}","{ok:true,result:'success',receipt:'fake'}");
+        check(new Delivery(app,(k,t)->true).missing().contains("apk"));
+        event(app,"theme_copy","{}","{ok:true,receipt:'apk1'}");
+        check(new Delivery(app,(k,t)->k.equals("apk1")&&t.equals("theme_copy")).missing().isEmpty());
+        check(new Delivery(app,(k,t)->false).invalidReceipt);
+        check(new BridgeHistory(app).latest.equals("apk1"));
+        event(app,"pin_shortcut","{}","{ok:true}");
+        check(AgentOrchestrator.observedStatus(app).equals("REVIEW"));
+        event(app,"theme_copy","{}","{ok:false,error:'Действие отклонено.'}");
+        check(new BridgeHistory(new JSONArray(app.toString())).refused.contains("theme_copy"));
+        check(Arrays.asList(Delivery.options("application/vnd.android.package-archive")).contains("theme_copy"));
+        System.out.println("PASS APK route, proof vs metadata, deleted output, shortcut request, refusal after restart");
         JSONArray h=AgentOrchestrator.initial("export","");
         event(h,"outcomes","{kinds:'folder:2|playback'}","{ok:true}");
         event(h,"read","{}","{ok:true,result:'Проверено чтением • /shared/demo.bin',receipt:'fake'}");
