@@ -8,7 +8,7 @@ if [ ! -f "$jar" ]; then
     jar="$d/json.jar"
 fi
 echo "85d4c1ab192d3117fd02c7fff1ec0fe63ade45cf56def7fe950ef060cf06e99f  $jar" | sha256sum -c -
-javac -encoding UTF-8 -cp "$jar" -d "$d" src/local/yaf/studio/{BridgeHistory,Playback,AgentOrchestrator,AgentChecklist,AgentBudget,Delivery,Workspace,Versions,TelegramSession,ResponsesStream,Plan,Protocol,PlanProgress}.java tests/LoopChecks.java tests/AutonomyChecks.java tests/AgentRunChecks.java tests/TelegramChecks.java tests/StreamChecks.java tests/PlanChecks.java tests/EvidenceChecks.java tests/DeliveryChecks.java tests/CompletionChecks.java
+javac -encoding UTF-8 -cp "$jar" -d "$d" src/local/yaf/studio/{BridgeHistory,Playback,AgentOrchestrator,AgentChecklist,AgentBudget,Delivery,Workspace,Versions,TelegramSession,ResponsesStream,Plan,Protocol,PlanProgress}.java tests/LoopChecks.java tests/AutonomyChecks.java tests/AgentRunChecks.java tests/TelegramChecks.java tests/StreamChecks.java tests/PlanChecks.java tests/EvidenceChecks.java tests/DeliveryChecks.java tests/CompletionChecks.java tests/DiagnosticChecks.java src/local/yaf/studio/AgentDiagnostic.java
 java -cp "$d:$jar" local.yaf.studio.LoopChecks "$d"
 java -cp "$d:$jar" local.yaf.studio.AutonomyChecks
 java -cp "$d:$jar" local.yaf.studio.AgentRunChecks "$d"
@@ -18,6 +18,7 @@ java -cp "$d:$jar" local.yaf.studio.PlanChecks
 java -cp "$d:$jar" local.yaf.studio.EvidenceChecks
 java -cp "$d:$jar" local.yaf.studio.DeliveryChecks
 java -cp "$d:$jar" local.yaf.studio.CompletionChecks
+java -cp "$d:$jar" local.yaf.studio.DiagnosticChecks
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/AppFacts.java tests/AppFactsChecks.java
 java -cp "$d:$jar" local.yaf.studio.AppFactsChecks "$d"
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" tests/ChatChecks.java

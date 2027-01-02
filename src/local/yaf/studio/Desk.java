@@ -310,6 +310,14 @@ public class Desk extends Activity {
  text(body,"ПОДКЛЮЧЕНИЯ",11,MUTED);
  LinearLayout connections=row(body);
  login=button(connections,"ChatGPT",v->login());button(connections,"Telegram",v->telegram());
+ button(body,"Проверить связь с GPT",v->{
+    if(locked())return;
+    if(!prefs.contains("oauth")){toast("Сначала войди через ChatGPT");return;}
+    new AlertDialog.Builder(this).setTitle("Проверка GPT")
+        .setMessage("Модель вызовет тестовый инструмент и сложит два числа. До двух запросов к выбранной модели. Расходуется лимит аккаунта. История чата и файлы проекта не отправляются.")
+        .setPositiveButton("Запустить",(dialog,which)->launch("#diagnostic"))
+        .setNegativeButton("Отмена",null).show();
+ });
  code=text(body,"",14,ACC);code.setTextIsSelectable(true);
  button(body,"Разрешить уведомления",v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));});
  button(body,"Сбросить правила и отключить папку",v->{

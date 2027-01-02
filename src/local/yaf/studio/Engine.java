@@ -213,6 +213,22 @@ public class Engine extends Service {
  }
  okhttp3.OkHttpClient webClient(){return Transfers.client;}
  String process(String s)throws Exception{
+ if(s.equals("#diagnostic")&&!remote&&job.work.isEmpty()){
+    if(!prefs.contains("oauth"))throw new Cloud.Issue("Сначала выполни вход через ChatGPT.");
+    java.security.SecureRandom rng=new java.security.SecureRandom();
+    int[] turn={0};
+    long started=SystemClock.elapsedRealtime();
+    AgentDiagnostic test=new AgentDiagnostic(job.model,(model,history,schema)->{
+        guard();
+        state(++turn[0]==1?"Проверяю вызов инструмента GPT":"Проверяю ответ GPT на результат");
+        return Cloud.infer(prefs,model,history,schema,AgentDiagnostic.RULES);
+    },this::guard,100+rng.nextInt(900),100+rng.nextInt(900));
+    try{return test.verify()+"\nВремя • "+(SystemClock.elapsedRealtime()-started)+" мс";}
+    catch(AgentOrchestrator.Failure ex){
+        throw new Cloud.Issue("Проверка GPT • ход "+turn[0]+" из 2 • "+ex.getMessage());
+    }
+ }
+
  if(s.equals("#login")&&!remote){state("Вход в ChatGPT");Cloud.login(this);return "Вход подтверждён.";}
  broker.scope();
  boolean scoped=!job.work.isEmpty();

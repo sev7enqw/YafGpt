@@ -429,6 +429,7 @@ final class ChatSurface {
         for(String[] r:rows){
             long id=Long.parseLong(r[0]);String query=r[1],raw=r[2],answer=r[3],chat=r[4];
             if(query.equals("#login"))query="Вход в ChatGPT";
+            if(query.equals("#diagnostic"))query="Проверка связи с GPT";
             if(tasks){
                 LinearLayout item=d.panel(false);pad(item,12,14);
                 TextView name=label(query,16,LIGHT);name.setMaxLines(2);name.setEllipsize(TextUtils.TruncateAt.END);
