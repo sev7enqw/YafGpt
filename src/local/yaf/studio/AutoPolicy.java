@@ -12,6 +12,6 @@ final class AutoPolicy {
         return mode==2&&!remote&&consent&&enabled&&tool.matches("apk_layout|apk_rebuild|apk_palette|apk_theme|apk_style|apk_import|apk_tree|apk_list|apk_plan|apk_patch|apk_manifest|apk_diff|apk_extract|apk_customize|apps|app_routes|inspect|handlers|app_support|public_search");
     }
     static boolean share(int mode,boolean remote,boolean consent,String tool){
-        return mode==2&&!remote&&consent&&tool.matches("probe_runtime|check_program|use_tool|register_tool|tool_catalog|outcomes|routes|cut_movie|photo_filter|slideshow|index|checkpoint|versions|version_diff|programs|apply_program|compute|filter|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|py|run|analyze|transform");
+        return mode==2&&!remote&&consent&&tool.matches("probe_runtime|check_program|use_tool|upgrade_tool|register_tool|tool_catalog|outcomes|routes|cut_movie|photo_filter|slideshow|index|checkpoint|versions|version_diff|programs|apply_program|compute|filter|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|py|run|analyze|transform");
     }
 }

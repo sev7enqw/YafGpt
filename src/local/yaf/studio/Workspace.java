@@ -56,6 +56,9 @@ final class Workspace {
     }
 
     String write(String name,String value)throws IOException{
+        synchronized(Workspace.class){return writeLocked(name,value);}
+    }
+    private String writeLocked(String name,String value)throws IOException{
         Path file=safe(root,name);
         String before=file.toFile().exists()?text(file):null;
         if(value.equals(before))return "Без изменений";

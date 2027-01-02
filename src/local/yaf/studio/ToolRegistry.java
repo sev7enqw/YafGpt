@@ -25,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("upgrade_tool","path","baseHash","manifest");
             add("probe_runtime","runtime");
             add("check_program","program","filename","sample","expected");
             add("scene_page","month","query","offset");
@@ -212,9 +213,10 @@ final class ToolRegistry {
             try{return RuntimeProbe.report(py,result);}
             catch(java.io.IOException invalid){throw new Cloud.Issue("Проверка "+arg+" не пройдена. Попробуй другую среду.");}
         }
-        if(name.matches("use_tool|register_tool")){
+        if(name.matches("use_tool|register_tool|upgrade_tool")){
             try{
-                YafTools t=new YafTools(w,arg);
+                boolean upgrade=name.equals("upgrade_tool");
+                YafTools t=upgrade?new YafTools(w,arg,a.getString("manifest")):new YafTools(w,arg);
                 if(!AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,"apply_program"))
                     e.broker.approve(t.runtime+" • "+name,arg+" • "+t.hash+"\\n"+t.source+"\\n"+a.optString("input"),true,true);
                 e.broker.scope();
@@ -224,6 +226,7 @@ final class ToolRegistry {
                 e.record("Инструмент • "+id);
                 e.store.begin(e.job.id,id);
                 YafTools.Runner runner=code->{e.broker.scope();return Sandbox.execute(e,code,t.python());};
+                if(upgrade)return t.upgrade(w,a.getString("baseHash"),a.getString("manifest"),runner);
                 if(name.equals("register_tool"))return t.register(runner);
                 return t.execute(new JSONObject(a.getString("input")),runner).report();
             }catch(Cloud.Issue|InterruptedException ex){throw ex;}

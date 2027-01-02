@@ -13,7 +13,7 @@ final class AgentChecklist {
     int repairs;
     static String target(String name,JSONObject args){
         if(name.equals("run"))return "run "+args.optString("path");
-        if(name.matches("write|patch|undo|restore_version"))return "file "+args.optString("path");
+        if(name.matches("upgrade_tool|write|patch|undo|restore_version"))return "file "+args.optString("path");
         if(name.matches("transform|apply_program|compute|filter"))return "file "+args.optString("destination");
         return null;
     }

@@ -62,15 +62,15 @@ final class Experience {
             JSONObject call=pending.remove(id);
             if(call==null)continue;
             String kind=call.getString("name");
-            if(!kind.matches("register_tool|use_tool|run|check_program|apk_layout|app_routes"))continue;
+            if(!kind.matches("upgrade_tool|register_tool|use_tool|run|check_program|apk_layout|app_routes"))continue;
             JSONObject out=new JSONObject(row.getString("output"));
             if(out.optBoolean("notDispatched"))continue;
             String value=out.optString("result");
-            if(kind.matches("register_tool|use_tool")){
+            if(kind.matches("upgrade_tool|register_tool|use_tool")){
                 String path=new JSONObject(call.getString("arguments")).getString("path");
-                if(!out.optBoolean("ok")){entries.remove("package "+path);continue;}
+                if(!out.optBoolean("ok")){if(!kind.equals("upgrade_tool"))entries.remove("package "+path);continue;}
                 if(!finished)continue;
-                if(kind.equals("register_tool")){
+                if(kind.matches("upgrade_tool|register_tool")){
                     JSONObject receipt=new JSONObject(value);
                     if(receipt.optBoolean("registered"))put("package",path,out.getString("projectDigest"),
                         "tests="+receipt.getInt("testsPassed"),now);

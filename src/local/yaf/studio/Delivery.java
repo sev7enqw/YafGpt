@@ -160,7 +160,7 @@ final class Delivery {
             else if(name.equals("pack")||name.equals("zip"))exported("archive",value);
             else if(name.equals("pdf"))exported("pdf",value);
             else if(name.matches("avatar|jpg"))exported("image",value);
-            else if(name.equals("register_tool"))done.add("tool");
+            else if(name.matches("upgrade_tool|register_tool"))done.add("tool");
             else if(name.matches("cut_movie|movie|join|mute|slideshow")){
                 exported("video",value);
                 if(name.matches("cut_movie|slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
@@ -244,6 +244,7 @@ final class Delivery {
     static String description(String tool){
         switch(tool){
             case "scene_page":return "Искать по содержанию страницы фото YYYY-MM. Согласие на миниатюры отдельно. Возвращает совпадения с путями и next, начинай с 0.";
+            case "upgrade_tool":return "Обнови зарегистрированный пакет. path и baseHash из tool_catalog (поле hash), manifest — полная JSON-строка кандидата. Сначала выполняются новые и прежние тесты, потом заменяется файл.";
             case "probe_runtime":return "Проверь на устройстве доступность модулей MicroPython или встроенных объектов QuickJS. runtime строго MicroPython или QuickJS.";
             case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";
             case "app_routes":return "Проверить для видимого приложения доступные фоновые действия и форматы Android. Учитывай eligible.";
