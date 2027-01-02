@@ -214,7 +214,7 @@ final class Delivery {
     }
     boolean review(String last){
         return !blocked&&!reviewed&&(!missing().isEmpty()||undeclaredInspection()||downloadOnly()||source&&expected.isEmpty()&&last.matches(
-            "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|probe_runtime|environment|read|fs_list"));
+            "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|probe_runtime|environment|read|fs_list|fs_find|fs_read"));
     }
     static int[][] cuts(String ranges,int count){
         if(count<1||count>120||ranges.length()>2400)throw new IllegalArgumentException();
@@ -244,6 +244,8 @@ final class Delivery {
     static String description(String tool){
         switch(tool){
             case "scene_page":return "Искать по содержанию страницы фото YYYY-MM. Согласие на миниатюры отдельно. Возвращает совпадения с путями и next, начинай с 0.";
+            case "fs_find":return "Поиск по части имени, включая подпапки. path = /work, /shared, /exports, /apps или /photos/YYYY-MM. query пустая для всех. offset с 0, затем next до -1.";
+            case "fs_read":return "Прочитай фрагмент по пути из fs_find или fs_list, кроме /apps. offset с 0 и length 1–4096 в байтах строками. Результат hex. Для неперематываемого потока offset до 1 МиБ.";
             case "upgrade_tool":return "Обнови зарегистрированный пакет. path и baseHash из tool_catalog (поле hash), manifest — полная JSON-строка кандидата. Сначала выполняются новые и прежние тесты, потом заменяется файл.";
             case "probe_runtime":return "Проверь на устройстве доступность модулей MicroPython или встроенных объектов QuickJS. runtime строго MicroPython или QuickJS.";
             case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";

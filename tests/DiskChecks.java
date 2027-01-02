@@ -23,6 +23,19 @@ final class DiskChecks {
         denied(()->VirtualDisk.offset("-1"));
         for(String bad:new String[]{"content://x","/work/../token","/work//token","/work/./secret","/data/data","/work/\\file","relative","/work/\u202efoo","/apps/../../x"})
             denied(()->new VirtualDisk.Path(bad));
+        denied(()->DiskWindow.number("-1",4096));
+        denied(()->DiskWindow.number("4097",4096));
+        denied(()->DiskWindow.read(new ByteArrayInputStream(new byte[0]),1048577,2));
+        check(DiskWindow.hex(DiskWindow.read(new ByteArrayInputStream(new byte[]{1,2,-1}),1,10)).equals("02ff"));
+        File sparse=new File(base,"sparse.bin");
+        long position=5L<<30;
+        try(RandomAccessFile out=new RandomAccessFile(sparse,"rw")){
+            out.seek(position);out.write(new byte[]{0,42,-1});
+        }
+        try(FileInputStream in=new FileInputStream(sparse)){
+            check(DiskWindow.hex(DiskWindow.read(in,position,3)).equals("002aff"));
+        }finally{sparse.delete();}
+        System.out.println("PASS range beyond 5 GiB, bounded sequential stream and limits");
         int[] reads={0};
         VirtualDisk.Reader reader=path->{
             reads[0]++;

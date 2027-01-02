@@ -82,7 +82,7 @@ final class YafKernel {
             .put("runtime",runtime).put("dependenciesChecked",false).put("executed",false);
     }
     static String help(){
-        return "selftest · pwd · cd DIR · ls [DIR] · cat FILE · grep TEXT · inspect FILE · run FILE.js · run FILE.wasm · run FILE.elf · stream FILE | grep TEXT | wc -l · wasm N [N ...] -- FILE · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
+        return "selftest · pwd · cd DIR · ls [DIR] · find TEXT · slice OFFSET LENGTH FILE · cat FILE · grep TEXT · inspect FILE · run FILE.js · run FILE.wasm · run FILE.elf · stream FILE | grep TEXT | wc -l · wasm N [N ...] -- FILE · python FILE.py · env · tools · versions FILE · checkpoint FILE · history\\n"+
             "/work  /tools  /exports  /phone/gallery/YYYY-MM  /phone/applications  /phone/documents\\n"+
             "Фильтры через пробелы: cat log.txt | grep ERROR | sort | uniq | head 10. Также tail N, wc -l. Пробелы в пути допустимы. Нет системной оболочки или подстановок.";
     }

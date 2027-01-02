@@ -25,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("fs_find","path","query","offset");add("fs_read","path","offset","length");
             add("upgrade_tool","path","baseHash","manifest");
             add("probe_runtime","runtime");
             add("check_program","program","filename","sample","expected");
@@ -152,7 +153,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|fs_find|fs_read|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);

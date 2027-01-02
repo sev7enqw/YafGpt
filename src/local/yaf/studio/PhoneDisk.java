@@ -39,8 +39,8 @@ final class PhoneDisk {
                 return new FileInputStream(f);
             }
             case "photos":{
-                Photos.Card card=pictures.get(file);
-                if(card==null)throw new Cloud.Issue("Повтори fs_list для месяца в этой задаче.");
+                Photos.Card card=LiveFiles.resolve(this,file);
+                if(card==null)throw new Cloud.Issue("Фото недоступно или изменилось. Повтори fs_find или fs_list за месяц.");
                 return e.getContentResolver().openInputStream(card.uri);
             }
             default:throw new IOException("unavailable");
@@ -72,13 +72,31 @@ final class PhoneDisk {
             default:throw new IOException("mount");
         }
     }
+    void remember(String key,Photos.Card card){
+        pictures.remove(key);
+        pictures.put(key,new Photos.Card(card.uri,null,card.label));
+        while(pictures.size()>600)pictures.remove(pictures.keySet().iterator().next());
+    }
+    String window(String path,String offset,String length)throws Exception{
+        long pos=DiskWindow.number(offset,Long.MAX_VALUE);
+        int n=(int)DiskWindow.number(length,4096);
+        if(n==0)throw new Cloud.Issue("Запроси от 1 до 4096 байтов.");
+        try(InputStream input=open(new VirtualDisk.Path(path))){
+            byte[] data=DiskWindow.read(input,pos,n);
+            e.broker.scope();
+            return new JSONObject().put("offset",pos).put("bytes",data.length).put("hex",DiskWindow.hex(data))
+                .put("next",data.length<n?"-1":Long.toString(pos+data.length)).toString();
+        }catch(IOException ex){
+            e.guard();
+            throw new Cloud.Issue("Не удалось прочитать диапазон. Для потока без перемотки смещение не более 1 МиБ. Обнови путь через fs_find.");
+        }
+    }
     String photoRows(String month,String status){
         StringBuilder rows=new StringBuilder(status);
         for(Photos.Card card:Photos.results){
             String key=month+"/"+UUID.randomUUID();
             // Keep handles from earlier pages within this task, never retain their bitmaps.
-            pictures.put(key,new Photos.Card(card.uri,null,card.label));
-            while(pictures.size()>600)pictures.remove(pictures.keySet().iterator().next());
+            remember(key,card);
             rows.append("\n/photos/").append(key).append(" • ").append(AppFacts.clean(card.label));
         }
         return rows.toString();
@@ -111,14 +129,16 @@ final class PhoneDisk {
         e.broker.scope();
         String id=name+" • "+UUID.randomUUID();
         String raw=args.getString(name.equals("fs_run")?"paths":"path");
-        boolean write=!name.equals("fs_list");
-        boolean local=name.equals("fs_list")&&(raw.equals("/")||raw.equals("/work")||raw.startsWith("/work/"));
+        boolean write=!name.matches("fs_list|fs_find|fs_read");
+        boolean local=!write&&(raw.equals("/")||raw.equals("/work")||raw.startsWith("/work/"));
         projectOnly=false;
         String detail=raw;
-        if(name.equals("fs_stage")&&raw.startsWith("/photos/")){
+        if(name.equals("fs_find"))detail+=" • поиск "+AppFacts.clean(args.getString("query"));
+        if(name.equals("fs_read"))detail+=" • байты от "+args.getString("offset")+" • длина "+args.getString("length");
+        if(name.matches("fs_stage|fs_read")&&raw.startsWith("/photos/")){
             Photos.Card card=pictures.get(raw.substring("/photos/".length()));
-            if(card==null)throw new Cloud.Issue("Запроси список фото заново.");
-            detail=AppFacts.clean(card.label)+"\n"+raw;
+            if(card==null&&!LiveFiles.indexed(raw.substring("/photos/".length())))throw new Cloud.Issue("Запроси список фото заново.");
+            detail=(card==null?"Повторно найти снимок по метаданным этой задачи":AppFacts.clean(card.label))+"\n"+detail;
         }
         try{
             String program=null,dest=null;
@@ -144,6 +164,8 @@ final class PhoneDisk {
             e.state("Рабочая среда • "+name);
             if(name.equals("fs_list"))return list(raw,raw.startsWith("/photos/")?
                 Protocol.photoOffset(args.getString("offset")):VirtualDisk.offset(args.getString("offset")));
+            if(name.equals("fs_find"))return new LiveFiles(this,args.getString("query"),Protocol.photoOffset(args.getString("offset"))).find(raw);
+            if(name.equals("fs_read"))return window(raw,args.getString("offset"),args.getString("length"));
             if(name.equals("fs_stage"))return stage(raw,id);
             if(!name.equals("fs_run"))throw new IOException("tool");
             boolean py=args.getString("program").endsWith(".py");

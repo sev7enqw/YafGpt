@@ -111,6 +111,14 @@ final class YafShell {
                     }
                     break;
                 }
+                case "find":
+                    out=tools.invoke("fs_find",new JSONObject().put("path",cwd).put("query",arg).put("offset","0"));break;
+                case "slice":{
+                    String[] fields=arg.split(" +",3);
+                    if(fields.length!=3)throw new IOException("slice OFFSET LENGTH FILE");
+                    out=tools.invoke("fs_read",new JSONObject().put("path",YafKernel.normalize(fields[2],cwd))
+                        .put("offset",fields[0]).put("length",fields[1]));break;
+                }
                 case "cat":out=tools.invoke("read",new JSONObject().put("path",YafKernel.project(path)));break;
                 case "grep":if(arg.isEmpty())throw new IOException("grep TEXT");
                     out=tools.invoke("grep",new JSONObject().put("text",arg));break;

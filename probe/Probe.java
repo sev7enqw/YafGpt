@@ -401,6 +401,34 @@ public class Probe extends Activity {
                 e.job=new TaskStore.Job(task);
             }
             PhoneDisk disk=new PhoneDisk(e,new Workspace(getFilesDir(),"PageTest"));
+            disk.w.write("check/RangeSample.txt","1234");
+            disk.w.write("outside/RangeSample.txt","opaque");
+            JSONObject project=new JSONObject(new LiveFiles(disk,"rangesample",0).find("/work/check"));
+            if(project.getJSONArray("rows").length()!=1)throw new IOException("project prefix");
+            disk.w.write("check/RangeSample.txt","123456");
+            JSONObject changed=new JSONObject(new LiveFiles(disk,"RANGESAMPLE",0).find("/work/check"));
+            if(changed.getJSONArray("rows").getJSONObject(0).getLong("bytes")!=6)throw new IOException("live size");
+            if(!new JSONObject(disk.window("/work/check/RangeSample.txt","3","2")).getString("hex").equals("3435"))throw new IOException("range");
+            Log.i("YafTest","PASS live project index, prefix and range");
+            JSONObject page=new JSONObject(new LiveFiles(disk,"yafpage",0).find("/photos/2017-04"));
+            if(page.getInt("next")!=32||page.getJSONArray("rows").length()!=32)throw new IOException("name page");
+            String ref=page.getJSONArray("rows").getJSONObject(0).getString("path");
+            JSONObject header=new JSONObject(disk.window(ref,"0","2"));
+            if(!"ffd8".equals(header.getString("hex")))throw new IOException("JPEG prefix");
+            PhoneDisk resumed=new PhoneDisk(e,disk.w);
+            if(!new JSONObject(resumed.window(ref,"1","1")).getString("hex").equals("d8"))throw new IOException("restore handle");
+            e.job.id=2;
+            boolean rejected=false;
+            try{resumed.window(ref,"0","1");}catch(Cloud.Issue expected){rejected=true;}
+            finally{e.job.id=1;}
+            if(!rejected)throw new IOException("wrong job");
+            Log.i("YafTest","PASS task-scoped media lookup after restart, other task rejected");
+            JSONObject again=new JSONObject(new LiveFiles(resumed,"YafPage49",0).find("/photos/2017-04"));
+            if(!again.getJSONArray("rows").getJSONObject(0).getString("path").equals(ref))throw new IOException("recovery");
+            if(!new JSONObject(resumed.window(ref,"1","1")).getString("hex").equals("d8"))throw new IOException("seek");
+            JSONObject last=new JSONObject(new LiveFiles(disk,"yafpage",32).find("/photos/2017-04"));
+            if(last.getInt("next")!=-1||last.getJSONArray("rows").length()!=18)throw new IOException("last page");
+            Log.i("YafTest","PASS metadata search 32+18, JPEG range, repeated lookup after disk reset");
             String first=null;
             int pos=0;
             for(int offset=0;offset!=-1;offset=(offset==48?-1:offset+12)){

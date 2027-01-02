@@ -321,7 +321,7 @@ public class Engine extends Service {
             if(scoped)return TaskSpace.allows(name);
             if(name.equals("view_image"))return tools.image!=null;
             broker.scope();
-            boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
+            boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_find|fs_read|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
             if(name.matches("player|playback")){
                 JSONObject response=new JSONObject(value);
                 if(response.optBoolean("ok")&&PlayerAccess.mayShare(Engine.this,

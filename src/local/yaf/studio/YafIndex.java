@@ -13,6 +13,10 @@ final class YafIndex extends SQLiteOpenHelper {
     }
     public void onUpgrade(SQLiteDatabase db,int before,int after){throw new IllegalStateException();}
     String refresh(Workspace w,String project,String query)throws Exception{
+        return search(w,project,query,"",0,false);
+    }
+    String search(Workspace w,String project,String query,String prefix,int offset,boolean page)throws Exception{
+        if(offset<0)throw new IOException("offset");
         if(query.length()>120)throw new IOException("query");
         SQLiteDatabase db=getWritableDatabase();
         int updated=0;
@@ -35,14 +39,25 @@ final class YafIndex extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
         JSONArray hits=new JSONArray();
+        boolean more=false;
+        int skipped=0,chars=0;
+        String needle=query.toLowerCase(Locale.ROOT);
         try(Cursor c=db.rawQuery("SELECT path,bytes,mtime,mime FROM entry WHERE project=? ORDER BY path",new String[]{project})){
-            while(c.moveToNext()&&hits.length()<40){
+            while(c.moveToNext()){
+                Workspace.check();
                 String path=c.getString(0);
-                if(!(path+" "+c.getString(3)).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
-                hits.put(new JSONObject().put("id",Versions.digest(project+"\n"+path)).put("path","/work/"+path)
-                    .put("bytes",c.getLong(1)).put("modified",c.getLong(2)).put("mime",c.getString(3)));
+                if(!path.startsWith(prefix)||!(path+" "+c.getString(3)).toLowerCase(Locale.ROOT).contains(needle))continue;
+                if(page)try{new VirtualDisk.Path("/work/"+path);}catch(IOException invalid){continue;}
+                if(skipped++<offset)continue;
+                JSONObject item=new JSONObject().put("path","/work/"+path).put("bytes",c.getLong(1))
+                    .put(page?"mtimeMs":"modified",c.getLong(2)).put("mime",c.getString(3));
+                if(!page)item.put("id",Versions.digest(project+"\n"+path));
+                int size=item.toString().length();
+                if(hits.length()>=(page?32:40)||chars+size>9600){more=true;break;}
+                hits.put(item);chars+=size;
             }
         }
-        return new JSONObject().put("updated",updated).put("removed",old.size()).put("first40",hits).toString();
+        return new JSONObject().put("updated",updated).put("removed",old.size()).put(page?"rows":"first40",hits)
+            .put("next",more?offset+hits.length():-1).toString();
     }
 }

@@ -11,7 +11,7 @@ echo '996c6b5018fc955ad4d06426d0e9cb713685a00c825aa5c0418bd53f7df8b0b4  out/q.ta
 tar xf out/q.tar.xz -C "$d"
 q="$d/quickjs-2025-09-13"
 gcc -shared -fPIC -O1 -DCONFIG_VERSION='"2025-09-13"' -D_GNU_SOURCE -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I"$q" native/runner.c "$q"/{quickjs,cutils,libregexp,libunicode,dtoa}.c -lm -o "$d/libstudio.so"
-javac -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,Versions,ExportStore,LocalProgram,VirtualDisk}.java tests/NativeChecks.java tests/DiskChecks.java
+javac -encoding UTF-8 -d "$d" src/local/yaf/studio/{Workspace,Versions,ExportStore,LocalProgram,DiskWindow,VirtualDisk}.java tests/NativeChecks.java tests/DiskChecks.java
 timeout 45 java -cp "$d" local.yaf.studio.NativeChecks "$d"
 unzip -t out/verified-demo.zip
 jar=${JSON_JAR:-$d/json.jar}
