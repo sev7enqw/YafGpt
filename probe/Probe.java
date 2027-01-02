@@ -496,7 +496,9 @@ public class Probe extends Activity {
         v.put(Calendars.OWNER_ACCOUNT,owner);v.put(Calendars.NAME,owner);v.put(Calendars.CALENDAR_DISPLAY_NAME,"StudioSynthetic");
         v.put(Calendars.CALENDAR_ACCESS_LEVEL,Calendars.CAL_ACCESS_OWNER);
         v.put(Calendars.VISIBLE,1);v.put(Calendars.SYNC_EVENTS,1);v.put(Calendars.CALENDAR_COLOR,0xff336699);
-        Uri item=cr.insert(base,v);
+        CalendarAccess.targets(this);
+        Uri item;
+        try(ContentProviderClient client=ProviderIO.connect(cr,base)){item=client.insert(base,v);}
         if(item==null)throw new IOException("insert fixture");
         long id=ContentUris.parseId(item);
         try{
@@ -515,7 +517,9 @@ public class Probe extends Activity {
             Log.i("YafTest","PASS Android CalendarContract insert, busy, duplicate and disconnect (scripted approval)");
         }finally{
             e.prefs.edit().clear().commit();
-            if(cr.delete(ContentUris.withAppendedId(base,id),null,null)!=1)throw new IOException("cleanup");
+            try(ContentProviderClient client=ProviderIO.connect(cr,base)){
+                if(client.delete(ContentUris.withAppendedId(base,id),null,null)!=1)throw new IOException("cleanup");
+            }
             Log.i("YafTest","PASS synthetic calendar removed");
         }
     }

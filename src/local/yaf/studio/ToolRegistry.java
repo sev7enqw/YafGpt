@@ -7,7 +7,7 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
-    String image,calendarPin="";
+    String image,calendarPin="",inputPath;
     ArtifactLedger.Entry output;
     final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
@@ -162,6 +162,7 @@ final class ToolRegistry {
     String invoke(String name,JSONObject a,int[] wasmArgs)throws Exception{
         if(wasmArgs!=null&&(!name.equals("run")||e.remote||!e.job.work.isEmpty()))throw new IllegalArgumentException();
         projectObservation=false;
+        inputPath=null;
         approvedOutput=false;
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
@@ -202,6 +203,7 @@ final class ToolRegistry {
                 JSONObject route=actions.getJSONObject(i);
                 String tool=route.getString("tool");
                 if(!tools.containsKey(tool))throw new Cloud.Issue("Недоступный инструмент каталога.");
+                if(tool.equals("import_file"))route.put("auto",route.getBoolean("eligible")&&e.broker.input("fs_list","/shared"));
                 route.put("parameters",new JSONArray(Arrays.asList(tools.get(tool))));
             }
             return new JSONObject().put("now",java.time.ZonedDateTime.now().withNano(0).toString())
@@ -293,6 +295,22 @@ final class ToolRegistry {
                 name+" "+UUID.randomUUID(),output,auto);
             approvedOutput=auto;
             return report;
+        }
+        if(name.matches("fs_list|fs_stage|import_file")&&e.broker.input(name,arg)){
+            if(disk==null)disk=new PhoneDisk(e,w);
+            String call=name+" • "+UUID.randomUUID();
+            e.record("Инструмент • "+call);
+            e.state("Читаю подключённую папку");
+            String result;
+            if(name.equals("fs_list")){
+                result=disk.list(arg,VirtualDisk.offset(a.getString("offset")));
+            }else{
+                String source=name.equals("fs_stage")?new VirtualDisk.Path(arg).file():arg;
+                result=new Files(e).bring(w,source,call);
+            }
+            if(!e.broker.input(name,arg))throw new Cloud.Issue("Изменился доступ к папке.");
+            inputPath=arg;
+            return result;
         }
         if(name.startsWith("fs_")){
             if(disk==null)disk=new PhoneDisk(e,w);
@@ -503,6 +521,8 @@ final class ToolRegistry {
                 JSONArray routes=BridgeCatalog.routes(mode!=0,owned,env.getBoolean("externalReadGrant"),
                     env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
                     disclose&&pkg.equals(PlayerAccess.available(e)),disclose);
+                if(owned&&routes.length()>0&&routes.getJSONObject(0).optBoolean("eligible"))
+                    routes.getJSONObject(0).put("auto",e.broker.input("fs_list","/shared"));
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
                     .put("versionStamp",ProjectMemory.stamp(info)).put("backgroundRoutes",routes)
                     .put("connectedFolderOwnedByApp",owned)

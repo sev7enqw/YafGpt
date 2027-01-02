@@ -28,8 +28,9 @@ final class CalendarAccess {
     static List<Target> targets(Context context)throws Exception{
         List<Target> result=new ArrayList<>();
         String[] cols={Calendars._ID,Calendars.CALENDAR_DISPLAY_NAME,Calendars.ACCOUNT_NAME,Calendars.ACCOUNT_TYPE,Calendars.CALENDAR_ACCESS_LEVEL};
-        try(Cursor c=context.getContentResolver().query(Calendars.CONTENT_URI,cols,
-            Calendars.VISIBLE+"=1 AND "+Calendars.SYNC_EVENTS+"=1 AND "+Calendars.CALENDAR_ACCESS_LEVEL+">="+Calendars.CAL_ACCESS_READ,null,null)){
+        try(ProviderIO.Rows data=ProviderIO.query(context,Calendars.CONTENT_URI,cols,
+            Calendars.VISIBLE+"=1 AND "+Calendars.SYNC_EVENTS+"=1 AND "+Calendars.CALENDAR_ACCESS_LEVEL+">="+Calendars.CAL_ACCESS_READ,null)){
+            Cursor c=data.cursor;
             if(c==null)throw new IOException();
             while(c.moveToNext()&&result.size()<100)result.add(new Target(c));
         }
@@ -81,8 +82,9 @@ final class CalendarAccess {
         ContentUris.appendId(uri,range.start-86400000L);
         ContentUris.appendId(uri,range.end+86400000L);
         List<Agenda.Slot> rows=new ArrayList<>();
-        try(Cursor c=e.getContentResolver().query(uri.build(),new String[]{Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.STATUS,Instances.AVAILABILITY},
-            Instances.CALENDAR_ID+"=?",new String[]{Long.toString(t.id)},null)){
+        try(ProviderIO.Rows data=ProviderIO.query(e,uri.build(),new String[]{Instances.BEGIN,Instances.END,Instances.ALL_DAY,Instances.STATUS,Instances.AVAILABILITY},
+            Instances.CALENDAR_ID+"=?",new String[]{Long.toString(t.id)})){
+            Cursor c=data.cursor;
             if(c==null||c.getCount()>1024)throw new IOException("Календарь недоступен или слишком много записей.");
             while(c.moveToNext()){
                 e.guard();
@@ -110,8 +112,9 @@ final class CalendarAccess {
             if(id<=0)return false;
             Target t=selected(e);
             if(t==null)return false;
-            try(Cursor c=e.getContentResolver().query(ContentUris.withAppendedId(Events.CONTENT_URI,id),
-                    new String[]{Events.CALENDAR_ID,Events.DTSTART,Events.DTEND,Events.TITLE,Events.DELETED,Events.STATUS},null,null,null)){
+            try(ProviderIO.Rows data=ProviderIO.query(e,ContentUris.withAppendedId(Events.CONTENT_URI,id),
+                    new String[]{Events.CALENDAR_ID,Events.DTSTART,Events.DTEND,Events.TITLE,Events.DELETED,Events.STATUS},null,null)){
+                Cursor c=data.cursor;
                 return c!=null&&c.moveToFirst()&&c.getLong(0)==t.id&&c.getInt(4)==0&&c.getInt(5)!=Events.STATUS_CANCELED&&
                     token.equals(stamp(e,t,id,c.getLong(1),c.getLong(2),c.getString(3)));
             }
@@ -146,14 +149,18 @@ final class CalendarAccess {
                 fields.put(Events.CALENDAR_ID,t.id);fields.put(Events.DTSTART,slot.start);fields.put(Events.DTEND,slot.end);
                 fields.put(Events.EVENT_TIMEZONE,zone.getId());fields.put(Events.TITLE,title);
                 guard();
-                e.store.begin(e.job.id,"calendar_add");
-                e.guard();
-                Uri uri=cr.insert(Events.CONTENT_URI,fields);
-                return uri==null?-1:ContentUris.parseId(uri);
+                try(ContentProviderClient provider=ProviderIO.connect(cr,Events.CONTENT_URI)){
+                    guard();
+                    e.store.begin(e.job.id,"calendar_add");
+                    e.guard();
+                    Uri uri=provider.insert(Events.CONTENT_URI,fields);
+                    return uri==null?-1:ContentUris.parseId(uri);
+                }
             }
             public boolean readBack(long id)throws Exception{
-                try(Cursor c=cr.query(ContentUris.withAppendedId(Events.CONTENT_URI,id),
-                    new String[]{Events.CALENDAR_ID,Events.DTSTART,Events.DTEND,Events.TITLE,Events.DELETED,Events.STATUS},null,null,null)){
+                try(ProviderIO.Rows data=ProviderIO.query(e,ContentUris.withAppendedId(Events.CONTENT_URI,id),
+                    new String[]{Events.CALENDAR_ID,Events.DTSTART,Events.DTEND,Events.TITLE,Events.DELETED,Events.STATUS},null,null)){
+                    Cursor c=data.cursor;
                     return c!=null&&c.moveToFirst()&&c.getLong(0)==t.id&&c.getLong(1)==slot.start&&c.getLong(2)==slot.end&&
                         title.equals(c.getString(3))&&c.getInt(4)==0&&c.getInt(5)!=Events.STATUS_CANCELED;
                 }

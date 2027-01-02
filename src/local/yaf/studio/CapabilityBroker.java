@@ -13,6 +13,15 @@ final class CapabilityBroker {
         if(!e.job.scope.equals(e.prefs.getString("tree","")) ||
            !e.job.project.equals(e.prefs.getString("project","Studio")))throw new Cloud.Issue("Рабочая область изменилась.");
     }
+    boolean input(String tool,String path)throws Exception{
+        scope();
+        if(!e.job.work.isEmpty()||!AutoPolicy.input(e.prefs.getInt("policy",1),e.remote,
+             e.prefs.getBoolean("allow/projectContext",false),e.job.scope,
+             e.prefs.getString("allow/inputTree/"+e.job.project,""),tool,path))return false;
+        for(android.content.UriPermission grant:e.getContentResolver().getPersistedUriPermissions())
+            if(grant.isReadPermission()&&e.job.scope.equals(grant.getUri().toString()))return true;
+        return false;
+    }
     void approve(String op,String args,boolean write,boolean sensitive)throws Exception{
         scope();
         int mode=e.prefs.getInt("policy",1);

@@ -67,7 +67,8 @@ class Files {
         public Map<String,String> children()throws Exception{
             Map<String,String> ids=new HashMap<>();
             Uri list=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
-            try(Cursor c=cr.query(list,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME},null,null,null)){
+            try(ProviderIO.Rows data=ProviderIO.query(e,list,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME},null,null)){
+                Cursor c=data.cursor;
                 if(c==null||c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false))throw new IOException();
                 while(c.moveToNext()){
                     e.guard();
@@ -112,13 +113,25 @@ class Files {
         throw new Cloud.Issue("Копия не подтверждена. Проверь доступ к папке, имя и размер до 128 МиБ. Проверь папку перед повтором.");
     }
  }
- String bring(Workspace w,String source)throws Exception{
+ String bring(Workspace w,String source)throws Exception{return bring(w,source,null);}
+ String bring(Workspace w,String source,String autoCall)throws Exception{
     Uri src=scan("/import_file").get(source);
     if(src==null)throw new Cloud.Issue("Документ не найден в подключённой папке.");
     e.broker.scope();
-    try(InputStream in=cr.openInputStream(src)){
+    if(autoCall!=null&&!e.broker.input("import_file",source))throw new Cloud.Issue("Отозван доступ к папке.");
+    try(ContentProviderClient provider=ProviderIO.connect(cr,src);
+        android.content.res.AssetFileDescriptor asset=provider.openAssetFile(src,"r");
+        InputStream in=asset==null?null:asset.createInputStream()){
+        if(in==null)throw new Cloud.Issue("Нет данных документа.");
+        if(autoCall!=null)e.store.begin(e.job.id,autoCall);
         String name=source.substring(source.lastIndexOf('/')+1);
-        String path=Transfers.save(w,in,name,-1,(n,total)->e.guard());
+        String path=Transfers.save(w,in,name,asset.getDeclaredLength(),(n,total)->{
+            e.broker.scope();
+            if(autoCall!=null&&!AutoPolicy.input(e.prefs.getInt("policy",1),e.remote,
+                e.prefs.getBoolean("allow/projectContext",false),e.job.scope,
+                e.prefs.getString("allow/inputTree/"+e.job.project,""),"import_file",source))
+                throw new Cloud.Issue("Импорт остановлен. Изменился доступ.");
+        });
         return "Проверена копия • "+Inbox.local(e,w,"file_info",path,"","");
     }catch(Transfers.Problem ex){throw new Cloud.Issue(ex.getMessage());}
  }
@@ -174,8 +187,9 @@ class Files {
  String id=folders.remove(prefix);
  if(!visited.add(id)||prefix.length()>1024)throw new Cloud.Issue("Циклическая или слишком глубокая папка.");
  Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id);
- try(Cursor c=cr.query(children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null,null)){
- if(c==null)throw new IOException();
+ try(ProviderIO.Rows data=ProviderIO.query(e,children,new String[]{Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE},null,null)){
+ Cursor c=data.cursor;
+ if(c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false))throw new Cloud.Issue("Провайдер ещё загружает папку. Повтори чтение позже.");
  while(c.moveToNext()){e.guard();
  if(++seen>5000)throw new Cloud.Issue("Выбери папку до 5000 элементов.");
  String name=c.getString(1);if(name==null||name.startsWith(".")||name.contains("/")||name.contains("\\"))continue;

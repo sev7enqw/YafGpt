@@ -32,6 +32,18 @@ public class AutoChecks {
         }
         for(String tool:"provider_export share_result open photos unknown".split(" "))
             check(!AutoPolicy.appInfo(2,false,true,true,tool));
+        check(AutoPolicy.input(2,false,true,"tree","tree","fs_list","/shared"));
+        check(AutoPolicy.input(2,false,true,"tree","tree","fs_stage","/shared/docs/a.txt"));
+        check(AutoPolicy.input(2,false,true,"tree","tree","import_file","docs/a.txt"));
+        for(String path:new String[]{"/shared/../work","/shared/.private","/sharedX/docs","/apps","/photos/1","/shared//path","content://a"})
+            check(!AutoPolicy.input(2,false,true,"tree","tree","fs_stage",path));
+        for(String tool:new String[]{"fs_run","fs_send","provider_export","share_result","unknown"})
+            check(!AutoPolicy.input(2,false,true,"tree","tree",tool,"/shared/demo"));
+        check(!AutoPolicy.input(2,true,true,"tree","tree","fs_list","/shared"));
+        check(!AutoPolicy.input(0,false,true,"tree","tree","fs_list","/shared"));
+        check(!AutoPolicy.input(2,false,false,"tree","tree","fs_list","/shared"));
+        check(!AutoPolicy.input(2,false,true,"new","old","fs_list","/shared"));
+        System.out.println("PASS folder input grant, read and copy only, mount/path isolation, revoked tree, no remote access");
         check(AutoPolicy.folder(2,false,"tree","tree"));
         check(!AutoPolicy.folder(1,false,"tree","tree"));
         check(!AutoPolicy.folder(2,true,"tree","tree"));

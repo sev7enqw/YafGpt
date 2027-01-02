@@ -387,16 +387,26 @@ public class Desk extends Activity {
  chat.sheet("Доступ к проекту",rules,i->{
  if(i==2){
  String tree=prefs.getString("tree","");
+ String project=prefs.getString("project","Studio");
+ CheckBox input=new CheckBox(this);
+ input.setText("С контекстом · разрешить просмотр и импорт из этой папки и вложенных папок. Имена и содержимое копий могут передаваться OpenAI.\n"+AppFacts.clean(Uri.decode(tree)));
  CheckBox output=new CheckBox(this);
  output.setText("Разрешить фоновую запись готовых результатов Studio в подключённую папку без вопросов. Папка может синхронизироваться с облаком.");
  AlertDialog.Builder choice=new AlertDialog.Builder(this);
- if(!tree.isEmpty())choice.setView(output);
+ if(!tree.isEmpty()){
+    LinearLayout grants=new LinearLayout(this);
+    grants.setOrientation(LinearLayout.VERTICAL);
+    grants.addView(input);grants.addView(output);
+    ScrollView scroll=new ScrollView(this);scroll.addView(grants);choice.setView(scroll);
+ }
  choice.setTitle("Auto · "+prefs.getString("project","Studio"))
  .setMessage("Без повторных вопросов • чтение, правки со снимками, изолированный JavaScript, локальный поиск фото и приложений, создание файлов, прямые загрузки по твоей ссылке и монтаж.\n\nС контекстом разрешён поиск по словам задания в DuckDuckGo и Wikimedia, чтение найденных сайтов и скачивание по найденным ссылкам по запросу. Найденные изображения и видео Wikimedia можно автоматически загрузить в проект и общие Загрузки для задачи. OpenAI получает страницы, результаты поиска, названия и пакеты видимых приложений, отчёты об их версиях, подписях, устройстве и поддерживаемых действиях. Не вводи секреты. OpenAI также получает содержимое прочитанных файлов проекта, включая текстовые вложения, изменения и вывод программ. Выбирай только для доверенного проекта без секретов. Действует до смены режима, папки или проекта. Архивы и документы могут сохраняться в общие загрузки. Передача фото, публикация и Telegram требуют отдельного решения.")
  .setNegativeButton("Отмена",null).setNeutralButton("Только локально",(x,y)->autoMode(false))
  .setPositiveButton("С контекстом",(x,y)->{
     if(locked())return;
+    if(!project.equals(prefs.getString("project","Studio"))||!tree.equals(prefs.getString("tree","")))return;
     autoMode(true);
+    if(input.isChecked())prefs.edit().putString("allow/inputTree/"+project,tree).apply();
     if(output.isChecked()&&tree.equals(prefs.getString("tree","")))prefs.edit().putString("allow/outputTree",tree).apply();
  }).show();}
 

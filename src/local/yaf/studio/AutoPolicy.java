@@ -8,6 +8,17 @@ final class AutoPolicy {
     static boolean folder(int mode,boolean remote,String tree,String grant){
         return mode==2&&!remote&&!tree.isEmpty()&&tree.equals(grant);
     }
+    static boolean input(int mode,boolean remote,boolean context,String tree,String grant,String tool,String path){
+        if(!context||!folder(mode,remote,tree,grant)||path.length()>512||
+           path.matches("(?s).*[\\p{Cntrl}\\p{Cf}:|\\\\].*"))return false;
+        if(tool.equals("fs_list")&&path.equals("/shared"))return true;
+        if(tool.equals("fs_list")||tool.equals("fs_stage")){
+            if(!path.startsWith("/shared/"))return false;
+            path=path.substring(8);
+        }else if(!tool.equals("import_file"))return false;
+        for(String part:path.split("/",-1))if(part.isEmpty()||part.startsWith("."))return false;
+        return true;
+    }
     static boolean appInfo(int mode,boolean remote,boolean consent,boolean enabled,String tool){
         return mode==2&&!remote&&consent&&enabled&&tool.matches("apk_layout|apk_rebuild|apk_palette|apk_theme|apk_style|apk_import|apk_tree|apk_list|apk_plan|apk_patch|apk_manifest|apk_diff|apk_extract|apk_customize|apps|app_routes|inspect|handlers|app_support|public_search");
     }

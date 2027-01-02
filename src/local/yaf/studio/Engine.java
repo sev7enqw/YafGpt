@@ -333,6 +333,7 @@ public class Engine extends Service {
                 if(response.optBoolean("ok")&&PlayerAccess.mayShare(Engine.this,
                         new JSONObject(response.getString("result")).getString("package")))return true;
             }
+            if(tools.inputPath!=null&&new JSONObject(value).optBoolean("ok")&&broker.input(name,tools.inputPath))return true;
             if(name.equals("provider_export")&&tools.approvedOutput&&AutoPolicy.folder(prefs.getInt("policy",1),remote,job.scope,prefs.getString("allow/outputTree","")))return true;
             if(AutoPolicy.appInfo(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),prefs.getBoolean("allow/appInfo",false),name))return true;
             if(AutoPolicy.share(prefs.getInt("policy",1),remote,prefs.getBoolean("allow/projectContext",false),projectOnly?"tree":name))return true;

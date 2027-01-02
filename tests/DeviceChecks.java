@@ -119,8 +119,44 @@ public class DeviceChecks {
         check(agent.status.equals(changed?"REVIEW":"COMPLETED"));
         System.out.println("PASS premature answer -> replan -> calendar read -> one write -> "+agent.status);
     }
+    static void providers()throws Exception{
+        int[] opens={0},checks={0};
+        String read=ProviderRetry.read(()->checks[0]++,()->{
+            if(++opens[0]==1)throw new ProviderRetry.Disconnected(null);
+            return "snapshot";
+        });
+        check(read.equals("snapshot")&&opens[0]==2&&checks[0]>=2);
+        opens[0]=0;
+        try{
+            ProviderRetry.read(()->{},()->{opens[0]++;throw new ProviderRetry.Disconnected(null);});
+            throw new AssertionError();
+        }catch(ProviderRetry.Disconnected expected){check(opens[0]==2);}
+        opens[0]=0;
+        try{
+            ProviderRetry.read(()->{if(opens[0]!=0)throw new SecurityException();},()->{
+                opens[0]++;throw new ProviderRetry.Disconnected(null);
+            });
+            throw new AssertionError();
+        }catch(SecurityException expected){check(opens[0]==1);}
+        opens[0]=0;
+        try{
+            ProviderRetry.read(()->{},()->{opens[0]++;throw new IOException("bad query");});
+            throw new AssertionError();
+        }catch(IOException expected){check(opens[0]==1);}
+        opens[0]=0;
+        try{
+            ProviderRetry.read(()->{},()->{opens[0]++;Thread.currentThread().interrupt();throw new ProviderRetry.Disconnected(null);});
+            throw new AssertionError();
+        }catch(InterruptedException stopped){check(opens[0]==1);}
+        Calendar failed=new Calendar(){
+            public long insert(){inserts++;throw new IllegalStateException("unknown write status");}
+        };
+        try{Agenda.create(failed,new Agenda.Slot(10,20));throw new AssertionError();}
+        catch(IllegalStateException expected){check(failed.inserts==1);}
+        System.out.println("PASS provider recovery, bounded retry, revoked grant, invalid query, cancellation, no ambiguous write replay");
+    }
     public static void main(String[] args)throws Exception{
-        calendar();player();workflow(false);workflow(true);
+        providers();calendar();player();workflow(false);workflow(true);
         for(int mask=0;mask<256;mask++){
             boolean write=(mask&1)>0,read=(mask&2)>0,grant=(mask&4)>0,session=(mask&8)>0;
             boolean calendar=(mask&16)>0,modify=(mask&32)>0,auto=(mask&64)>0,gallery=(mask&128)>0;
