@@ -319,6 +319,44 @@ public class Probe extends Activity {
         PhotoContext(Context c){attachBaseContext(c);}
         @Override void guard()throws InterruptedException{if(Thread.currentThread().isInterrupted())throw new InterruptedException();}
     }
+    void memory()throws Exception{
+        if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu")||Engine.live!=null)
+            throw new IOException("Offline emulator only");
+        Engine e=ui(()->new PhotoContext(this));
+        e.prefs=getSharedPreferences("memory-test",0);
+        e.prefs.edit().clear().putString("project","MemoryTest").putString("oauth","fixture")
+            .putString("sub","offline").putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        try(MatrixCursor task=new MatrixCursor("id,request,project,scope,model,source,checkpoint,work,thread".split(","))){
+            task.addRow(new Object[]{1L,"memory","MemoryTest","","offline","",null,"",""});
+            task.moveToFirst();
+            e.job=new TaskStore.Job(task);
+            ToolRegistry tools=new ToolRegistry(e);
+            String path="tools/fixture.py";
+            tools.w.write(path,"print(1)");
+            JSONObject call=new JSONObject().put("type","function_call").put("call_id","a").put("name","check_program")
+                .put("arguments",new JSONObject().put("program",path).toString());
+            JSONObject output=new JSONObject().put("ok",true).put("result","PASS • 1")
+                .put("projectDigest",AgentChecklist.fingerprint(tools.w,"run "+path));
+            JSONArray history=new JSONArray().put(new JSONObject().put("role","user")).put(call)
+                .put(new JSONObject().put("type","function_call_output").put("call_id","a").put("output",output.toString()));
+            String key=ProjectMemory.key(e.prefs);
+            ProjectMemory.update(e,tools.w,history,"COMPLETED");
+            if(e.prefs.contains(key))throw new IOException("not opted in");
+            e.prefs.edit().putBoolean("allow/"+key,true).commit();
+            ProjectMemory.update(e,tools.w,history,"COMPLETED");
+            if(!new ToolRegistry(e).schemas().getJSONObject(0).getString("description").contains(path))throw new IOException("missing");
+            e.prefs.edit().putString("sub","other").commit();
+            if(tools.context().contains(path))throw new IOException("account");
+            e.prefs.edit().putString("sub","offline").commit();
+            e.remote=true;
+            if(tools.context().contains(path))throw new IOException("remote");
+            e.remote=false;
+            if(!tools.context().contains(path))throw new IOException("lost");
+            tools.w.write(path,"print(2)");
+            if(tools.context().contains(path))throw new IOException("stale");
+            Log.i("YafTest","PASS memory opt-in, schema, account and Telegram isolation, file invalidation");
+        }finally{e.prefs.edit().clear().commit();}
+    }
     void photoPages()throws Exception{
         if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu")||
             getSharedPreferences("studio",0).contains("oauth")||Engine.live!=null)
@@ -390,6 +428,7 @@ public class Probe extends Activity {
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("memory".equals(getIntent().getStringExtra("suite"))){memory();return;}
                 if("pages".equals(getIntent().getStringExtra("suite"))){photoPages();return;}
                 if("theme".equals(getIntent().getStringExtra("suite"))){
                     SharedPreferences prefs=getSharedPreferences("studio",0);

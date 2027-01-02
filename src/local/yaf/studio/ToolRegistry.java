@@ -91,7 +91,7 @@ final class ToolRegistry {
         if(!e.job.work.isEmpty())return "Private task workspace. Inspect tree first. Work only on copies. All files archived locally on completion. Verify changes and run tests.";
         String label="Android. Internal project ready. list/find/note target: "+(e.job.scope.isEmpty()?"internal project":"external SAF");
         if(AutoPolicy.share(e.prefs.getInt("policy",1),e.remote,e.prefs.getBoolean("allow/projectContext",false),"environment")){
-            label+=". Current runtime: "+environment();
+            label+=". Current runtime: "+environment()+ProjectMemory.update(e,w,null,"");
         }
         if(tools.containsKey("milestones"))label+=" Для многошаговой работы с файлами начни с milestones(steps). До 12 целей через перенос строки: file report.txt для записи или run tools/check.py для успешного запуска текущей версии. Используй относительные пути. Цели можно только дополнять до нового уточнения пользователя. Для run нужен инструмент run(path). Заверши после проверки.";
         return label;
@@ -403,6 +403,11 @@ final class ToolRegistry {
                 throw new Cloud.Issue("Для этой операции подключи внешнюю папку в Проектах. Внутренний проект доступен.");
         }
         if(write)e.store.begin(e.job.id,name+" "+call);
+        if(name.equals("apk_layout")){
+            String stamp=ProjectMemory.stamp(e.getPackageManager().getPackageInfo(apkArg,0));
+            String layout=ApkTools.invoke(e,w,name,apkArg,a);
+            return new JSONObject(layout).put("package",apkArg).put("versionStamp",stamp).toString();
+        }
         if(name.startsWith("apk_"))return ApkTools.invoke(e,w,name,apkArg,a);
         if(name.equals("file_info")||name.matches("archive_info|unpack|movie")&&(arg.startsWith("inbox/")||e.job.scope.isEmpty()))
             return Inbox.local(e,w,name,arg,keys.length>1?a.getString(keys[1]):"",keys.length>2?a.getString(keys[2]):"");
@@ -447,7 +452,7 @@ final class ToolRegistry {
                     env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
                     disclose,disclose);
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
-                    .put("backgroundRoutes",routes)
+                    .put("versionStamp",ProjectMemory.stamp(info)).put("backgroundRoutes",routes)
                     .put("connectedFolderOwnedByApp",owned)
                     .put("api",android.os.Build.VERSION.SDK_INT).put("formats",matches)
                     .put("scope","Visible Android activities, no private access. Background alternatives run in Studio.").toString();

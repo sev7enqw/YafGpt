@@ -31,3 +31,6 @@ java -cp "$d:$jar" local.yaf.studio.LedgerChecks "$d"
 
 javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{VerifiedTransfer,BridgeCatalog}.java tests/BridgeChecks.java
 java -cp "$d:$jar" local.yaf.studio.BridgeChecks
+
+javac -encoding UTF-8 -cp "$jar:$d" -d "$d" src/local/yaf/studio/{Experience,LocalProgram}.java tests/ExperienceChecks.java
+java -cp "$d:$jar" local.yaf.studio.ExperienceChecks "$d"

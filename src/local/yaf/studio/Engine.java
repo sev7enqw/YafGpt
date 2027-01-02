@@ -264,6 +264,7 @@ public class Engine extends Service {
         }
         int turnLimit(){return scoped?TaskSpace.TURNS:job.budget!=null?AgentBudget.REQUESTS:super.turnLimit();}
         void outcome(String status){modelOutcome=status;}
+        void learn(JSONArray history,String status){ProjectMemory.update(Engine.this,tools.w,history,status);}
         boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
             synchronized(Engine.this){
                 guard();

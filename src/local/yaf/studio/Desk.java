@@ -300,6 +300,7 @@ public class Desk extends Activity {
  projectLabel=text(pages[1],"",19,ACC);
  button(pages[1],"Файлы, сохранённые только в Studio",v->localResults());
  button(pages[1],"Сменить или создать проект",v->project());
+ button(pages[1],"Память агента",v->ProjectMemory.show(this));
  button(pages[1],"Правила и контекст проекта",v->projectRules());
  button(pages[1],"Файлы и программы",v->browse());
  button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));

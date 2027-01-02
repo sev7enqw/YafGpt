@@ -1,3 +1,13 @@
+# 0.31.0-dev · 49
+
+Собраны assembleDebug с -PmemoryInstall, assembleRelease и assembleProbe с -PagentLab. Использованы готовые JNI-библиотеки. Прошли tests/check.sh, tests/loop.sh, tests/schema.py, tests/recovery.py, tests/native.sh, tests/python.sh --built, tests/apk.sh и tests/palette.sh.
+
+ExperienceChecks проверяет сохранение после цикла с тестовым провайдером и настоящим отпечатком файла, отсутствие образцов в подсказках, срок действия, сброс при изменении кода или версии пакета, отмену после ошибки и ограничения списка. Для проверки на отдельном эмуляторе API 29 c установленным probe выполнена команда
+
+`adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite memory`
+
+Получено `PASS memory opt-in, schema, account and Telegram isolation, file invalidation`. Использовался синтетический ответ check_program, отдельные тестовые настройки и реальный файл в проекте эмулятора. Проверена передача описания в схему инструментов. Живой запрос к GPT и качество выбора программы этим тестом не проверяются.
+
 # 0.30.0-dev · 48
 
 Сборка для пользователя использует -PverifiedInstall. В тестовой среде применены готовые библиотеки JNI проекта, для Python на компьютере использован tests/python.sh --built. Проверки tests/check.sh, tests/loop.sh, tests/native.sh, tests/python.sh, tests/apk.sh, tests/palette.sh, tests/schema.py и tests/recovery.py прошли. Выполнены assembleDebug, assembleRelease и assembleProbe. Последняя сборка только для эмулятора.
