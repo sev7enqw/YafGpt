@@ -184,7 +184,7 @@ public class Engine extends Service {
  volatile boolean requestOpen; boolean remote;
  volatile String currentPlan="",checklistStatus="";
  volatile long steeringId;
- String modelOutcome;
+ String modelOutcome,modelTurn;
  AgentOrchestrator.Provider provider(){return (m,h,t)->Cloud.turn(prefs,m,h,t);}
  synchronized boolean steer(long id,String message){
     return id>0&&steeringId==id&&!off&&live==this&&store.steer(id,message);
@@ -263,6 +263,7 @@ public class Engine extends Service {
             Thread.sleep(delay);
         }
         int turnLimit(){return scoped?TaskSpace.TURNS:job.budget!=null?AgentBudget.REQUESTS:super.turnLimit();}
+        void remember(JSONObject summary){if(!remote&&!job.thread.isEmpty())modelTurn=summary.toString();}
         void outcome(String status){modelOutcome=status;}
         void learn(JSONArray history,String status){ProjectMemory.update(Engine.this,tools.w,history,status);}
         boolean updateGoal(JSONArray history,boolean finishing)throws Exception{
@@ -419,7 +420,7 @@ public class Engine extends Service {
  void perform(){
     TaskStore.Job j=job;
     String result,status="COMPLETED";
-    steps="";currentPlan="";checklistStatus="";modelOutcome=null;
+    steps="";currentPlan="";checklistStatus="";modelOutcome=null;modelTurn=null;
     try{
         guard();
         if(j.budget!=null)record("Автономный режим • запросов уже использовано "+j.budget.used+" • восстановлений "+j.budget.restarts);
@@ -449,7 +450,7 @@ public class Engine extends Service {
     synchronized(this){
         if(off||live!=this)return;
         question="";draft="";permission=false;
-        store.complete(j.id,status,result.substring(0,Math.min(16000,result.length())));
+        store.complete(j.id,status,result.substring(0,Math.min(16000,result.length())),modelTurn);
         if(status.equals("NETWORK")&&!remote)ResumeWorker.schedule(this,j.id);
         state("Готов к работе");
         nm.notify(13,notice("#"+j.id+" • "+status,false));

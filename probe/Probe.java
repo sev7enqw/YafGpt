@@ -36,15 +36,15 @@ public class Probe extends Activity {
         SharedPreferences fixture=getSharedPreferences("fixture",0);
         fixture.edit().clear().putString("project","History").putString("oauth","offline").commit();
         long first=db.add("first", "",fixture,"",id);
-        db.complete(first,"ANSWER","Инструменты не запускались. Ответ модели • remembered");
+        db.complete(first,"REVIEW","UI only",AgentOrchestrator.turnSummary(AgentOrchestrator.initial("first",""),"REVIEW","remembered","warning").toString());
         db.add("second","",fixture,"",id);
         TaskStore.Job same=db.next();
-        if(!same.checkpoint.contains("remembered"))throw new IOException("lost context");
-        db.complete(same.id,"ANSWER","Ответ модели • again");
+        if(!same.checkpoint.contains("remembered")||!same.checkpoint.contains("warning")||same.checkpoint.contains("UI only"))throw new IOException("lost context");
+        db.complete(same.id,"ANSWER","Ответ модели • again",null);
         db.add("new","",fixture,"",other);
         TaskStore.Job separate=db.next();
         if(separate.checkpoint.contains("remembered")||separate.checkpoint.contains("again"))throw new IOException("cross chat");
-        db.complete(separate.id,"ANSWER","done");
+        db.complete(separate.id,"ANSWER","done",null);
         Log.i("YafTest","PASS SQLite continuity and isolation");
         String project="Studio";
         local.edit().putString("project",project).putInt("policy",0).remove("tree")

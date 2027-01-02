@@ -227,18 +227,68 @@ abstract class AgentOrchestrator {
         history.put(new JSONObject().put("role","user").put("content",request));
         return history;
     }
+    // Past observations are hints only. Never replay calls, approvals, raw outputs or error bodies.
+    static JSONObject turnSummary(JSONArray history,String state,String answer,String warning)throws JSONException{
+        int start=history.length()-1;
+        while(start>=0&&!"user".equals(history.getJSONObject(start).optString("role")))start--;
+        JSONObject summary=new JSONObject().put("state",state).put("answer",clip(answer,2200))
+            .put("warning",clip(warning,480));
+        if(start>=0)summary.put("goal",clip(history.getJSONObject(start).optString("content"),1200));
+        Map<String,JSONObject> calls=new HashMap<>();
+        Deque<JSONObject> steps=new ArrayDeque<>();
+        for(int i=start+1;i<history.length();i++){
+            JSONObject row=history.getJSONObject(i);
+            String type=row.optString("type"),id=row.optString("call_id");
+            if(type.equals("function_call"))calls.put(id,row);
+            if(!type.equals("function_call_output"))continue;
+            JSONObject call=calls.remove(id);
+            if(call==null)continue;
+            JSONObject out=new JSONObject(row.getString("output"));
+            String tool=call.optString("name");
+            boolean ok=out.optBoolean("ok");
+            JSONObject step=new JSONObject().put("tool",clip(tool,48)).put("ok",ok);
+            if(ok){
+                for(String key:new String[]{"receipt","projectDigest","buildId"}){
+                    String value=out.optString(key);
+                    if(value.matches("[a-zA-Z0-9._:-]{1,128}"))step.put(key,value);
+                }
+                if(tool.matches("write|edit|run|check_program|apk_theme|apk_style|apk_rebuild")){
+                    JSONObject args=new JSONObject(call.getString("arguments"));
+                    for(String key:new String[]{"path","program","app"})
+                        if(args.has(key))step.put(key,clip(args.optString(key),160));
+                }
+            }
+            if(steps.size()==6)steps.removeFirst();
+            steps.addLast(step);
+        }
+        JSONArray list=new JSONArray();
+        for(JSONObject step:steps)list.put(step);
+        return summary.put("steps",list);
+    }
+    void remember(JSONObject summary){}
     static JSONArray continueChat(JSONArray prompt,JSONArray newestFirst)throws JSONException{
         JSONArray history=new JSONArray();
         for(int i=Math.min(8,newestFirst.length())-1;i>=0;i--){
             JSONArray pair=newestFirst.getJSONArray(i);
             String answer=pair.getString(1),query=pair.getString(0);
-            String prefix="Ответ модели • ";
-            String noTools="Инструменты не запускались. ";
-            if(answer.startsWith(noTools))answer=answer.substring(noTools.length());
-            if(!answer.startsWith(prefix)||query.trim().startsWith("/")||query.startsWith("#"))continue;
-            answer=answer.substring(prefix.length());
+            if(query.trim().startsWith("/")||query.startsWith("#"))continue;
+            if(pair.length()>2){
+                JSONObject summary=pair.optJSONObject(2);
+                if(summary==null||!summary.optString("state").matches("ANSWER|COMPLETED|REVIEW"))continue;
+                String goal=summary.optString("goal");
+                if(!goal.isEmpty()&&!query.equals(goal))query=clip(query,400)+"\nПоследнее уточнение — "+goal;
+                answer=summary.optString("state")+" • "+summary.optString("warning")+"\n"+summary.optString("answer")
+                    +"\nПрошлые наблюдения. Перепроверь версии и доступ. "+summary.optJSONArray("steps");
+            }else{
+                // Legacy records have no structured turn. Exclude local command results.
+                String prefix="Ответ модели • ";
+                int marker=answer.indexOf(prefix);
+                if(marker<0)continue;
+                if(answer.startsWith("Инструменты не запускались. "))answer=answer.substring(marker);
+                answer=answer.replaceFirst(prefix,"");
+            }
             history.put(new JSONObject().put("role","user").put("content",clip(query,1600)));
-            history.put(new JSONObject().put("role","assistant").put("content",clip(answer,3000)));
+            history.put(new JSONObject().put("role","assistant").put("content",clip(answer,4600)));
         }
         for(int i=0;i<prompt.length();i++)history.put(prompt.get(i));
         return history;
@@ -509,6 +559,7 @@ abstract class AgentOrchestrator {
                     status.equals("REVIEW")?"Последний шаг не подтверждён. Проверь журнал. ":"";
                 String report=privateTask()?activitySummary(history)+"\n\n":"";
                 if(!unmet.isEmpty())report+="Проверка не пройдена • "+String.join(", ",unmet)+"\n";
+                if(!privateTask())remember(turnSummary(history,status,answer.toString(),report+notice));
                 return report+notice+"Ответ модели • "+answer;
             }
             if(answer.length()>0){record("План • "+answer);plan(answer.toString());update(answer.toString());}

@@ -42,6 +42,19 @@ public class CompletionChecks {
         if(!expected.equals(agent.status))errors++;
     }
     public static void main(String[] args)throws Exception{
+        JSONArray refused=AgentOrchestrator.initial("verify","");
+        EvidenceChecks.step(refused,"read","restricted",false,"");
+        refused.getJSONObject(refused.length()-1).put("output",new JSONObject()
+            .put("ok",false).put("error","Result withheld by user; do not retry").toString());
+        EvidenceChecks.step(refused,"read","public",true,"not a delivery");
+        JSONObject[] summary={null};
+        AutonomyChecks.Test resumed=new AutonomyChecks.Test(refused.toString(),(m,h,t)->AutonomyChecks.answer()){
+            void remember(JSONObject value){summary[0]=value;}
+        };
+        resumed.run("verify");
+        if(!"REVIEW".equals(resumed.status)||!resumed.events.isEmpty()||!"REVIEW".equals(summary[0].getString("state"))
+            ||summary[0].toString().contains("restricted"))throw new AssertionError("withheld result on resume");
+        System.out.println("PASS restored refusal followed by successful read, no replay, summary stays REVIEW");
         scenario("Собери изменённую копию Notes","REVIEW","apk_palette",APP);
         scenario("Сборка не удалась","REVIEW","apk_palette",APP,"apk_theme",BUILD,"read",READ);
         scenario("Напиши и протестируй tools/a.js","REVIEW","outcomes","{kinds:'program|test'}","write",WRITE,"run","{path:'b.js'}");

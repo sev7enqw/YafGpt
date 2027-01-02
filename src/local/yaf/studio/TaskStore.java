@@ -11,16 +11,17 @@ final class TaskStore extends SQLiteOpenHelper {
         if(instance==null)instance=new TaskStore(c.getApplicationContext());
         return instance;
     }
-    private TaskStore(Context c){super(c,"tasks.db",null,6);}
+    private TaskStore(Context c){super(c,"tasks.db",null,7);}
     private static void createGrants(SQLiteDatabase db){
         db.execSQL("CREATE TABLE agent_run(task INTEGER PRIMARY KEY, permit TEXT NOT NULL, wall INTEGER NOT NULL, elapsed INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, restarts INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 1)");
     }
     public void onCreate(SQLiteDatabase db){
         createGrants(db);createUpdates(db);
-        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE task(id INTEGER PRIMARY KEY AUTOINCREMENT, request TEXT, project TEXT, scope TEXT, model TEXT, source TEXT, state TEXT, result TEXT DEFAULT '', checkpoint TEXT, pending TEXT, created INTEGER, steering TEXT NOT NULL DEFAULT '', work TEXT NOT NULL DEFAULT '', thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0, turn_summary TEXT)");
         db.execSQL("CREATE TABLE event(id INTEGER PRIMARY KEY, task INTEGER, time INTEGER, message TEXT)");
     }
     public void onUpgrade(SQLiteDatabase db,int old,int next){
+        if(old<7)db.execSQL("ALTER TABLE task ADD COLUMN turn_summary TEXT");
         if(old<6)createUpdates(db);
         if(old<5)createGrants(db);
         if(old==1)db.execSQL("ALTER TABLE task ADD COLUMN steering TEXT NOT NULL DEFAULT ''");
@@ -173,9 +174,16 @@ final class TaskStore extends SQLiteOpenHelper {
                             prompt.getJSONObject(prompt.length()-1).optString("content").equals(j.request)){
                         org.json.JSONArray pairs=new org.json.JSONArray();
                         try(Cursor past=getReadableDatabase().rawQuery(
-                            "SELECT request,result FROM task WHERE id<? AND thread=? AND project=? AND scope=? AND source='' AND work='' AND modelchat=1 AND state IN ('ANSWER','COMPLETED') ORDER BY id DESC LIMIT 8",
+                            "SELECT request,result,turn_summary FROM task WHERE id<? AND thread=? AND project=? AND scope=? AND source='' AND work='' AND modelchat=1 AND (state IN ('ANSWER','COMPLETED') OR (state='REVIEW' AND turn_summary IS NOT NULL)) ORDER BY id DESC LIMIT 8",
                             new String[]{""+j.id,j.thread,j.project,j.scope})){
-                            while(past.moveToNext())pairs.put(new org.json.JSONArray().put(past.getString(0)).put(past.getString(1)));
+                            while(past.moveToNext()){
+                                org.json.JSONArray pair=new org.json.JSONArray().put(past.getString(0)).put(past.getString(1));
+                                if(!past.isNull(2)){
+                                    try{pair.put(new org.json.JSONObject(past.getString(2)));}
+                                    catch(org.json.JSONException corrupt){continue;}
+                                }
+                                pairs.put(pair);
+                            }
                         }
                         if(pairs.length()>0){
                             j.checkpoint=AgentOrchestrator.continueChat(prompt,pairs).toString();
@@ -200,7 +208,7 @@ final class TaskStore extends SQLiteOpenHelper {
     void status(long id,String state,String result){
         getWritableDatabase().execSQL("UPDATE task SET state=?,result=? WHERE id=?",new Object[]{state,result,id});changes.incrementAndGet();
     }
-    void complete(long id,String state,String result){
+    void complete(long id,String state,String result,String summary){
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
@@ -211,6 +219,8 @@ final class TaskStore extends SQLiteOpenHelper {
                     if(c.moveToFirst()&&!c.isNull(0)){state="REVIEW";result="Проверь незавершённое действие в журнале.";}
                 }
             }
+            db.execSQL("UPDATE task SET turn_summary=? WHERE id=? AND modelchat=1",
+                new Object[]{state.matches("ANSWER|COMPLETED|REVIEW")?summary:null,id});
             status(id,state,result);
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}

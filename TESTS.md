@@ -1,3 +1,9 @@
+# 0.34.0-dev · 52 · продолжение чата
+
+На Linux выполнены bash tests/loop.sh, bash tests/check.sh, python3 tests/schema.py, python3 tests/recovery.py, сборка Gradle -PagentLab assembleProbe assembleRelease, проверка подписанного APK через python3 tests/release.py out/Studio.apk с предыдущим APK вторым аргументом и TEST_APK=out/Studio.apk bash tests/native.sh.
+
+CompletionChecks проверяет четыре ошибочных завершения из аудита и восстановленный отказ с последующим чтением. ChatChecks проверяет старое предупреждение, изменение цели, ограничение сводки, отсутствие сырых результатов и переноса доказательств. SQL проверен в SQLite хоста для схем 1–6 и разделения контекстов. Модель в тестах сценарная. Сборка probe включает обновлённый chatTest. Android, TECNO, живые OAuth и GPT в этом прогоне не проверялись.
+
 # 0.33.0-dev · 51 · оформление APK
 
 Linux x86_64, JDK 21, Gradle 8.10.2, Android SDK 35, AGP 8.8.2, NDK r27c. Для теста на хосте нужны org.json 20250107 в JSON_JAR, два системных TTF DejaVu Sans и Serif (можно задать FONT_BEFORE и FONT_AFTER), zip, unzip, keytool и Android Build Tools 35.0.0. Сначала соберите Studio для загрузки зависимостей.

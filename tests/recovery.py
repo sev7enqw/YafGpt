@@ -66,3 +66,19 @@ assert db.execute("SELECT task,restarts FROM agent_run").fetchall()==[(12,1)]
 assert db.execute("SELECT state FROM task WHERE id=2").fetchone()==("REVIEW",)
 assert db.execute("SELECT state FROM task WHERE id=3").fetchone()==("PAUSED",)
 print("PASS SQLite auto-resume: only matching project/model/scope, 48 atomic reservations, no pending writes, questions or remote jobs")
+
+# Upgrade a populated v6 database and run the actual continuation query.
+db=sqlite3.connect(":memory:")
+db.execute(sql("CREATE TABLE task").replace(", turn_summary TEXT",""))
+db.execute("INSERT INTO task(request,result,state,modelchat,thread,project,scope,source) VALUES('legacy','answer','ANSWER',1,'T','P','S','')")
+db.execute(sql("ALTER TABLE task ADD COLUMN turn_summary"))
+past=re.search(r'"(SELECT request,result,turn_summary FROM task [^"]+)"',src).group(1)
+for state,thread,project,scope,source,work in [
+    ('REVIEW','T','P','S','',''),('FAILED','T','P','S','',''),('ANSWER','other','P','S','',''),
+    ('ANSWER','T','P','S','remote',''),('ANSWER','T','P','S','','sandbox'),
+    ('COMPLETED','T','other','S','',''),('COMPLETED','T','P','other','','')]:
+    key=db.execute("INSERT INTO task(request,state,modelchat,thread,project,scope,source,work) VALUES('new',?,1,?,?,?,?,?)",
+                   (state,thread,project,scope,source,work)).lastrowid
+    db.execute(sql("UPDATE task SET turn_summary"),("structured",key))
+assert db.execute(past,(99,'T','P','S')).fetchall()==[('new','','structured'),('legacy','answer',None)]
+print("PASS v6 migration, REVIEW continuity, scope/project/source/work/thread isolation")

@@ -5,12 +5,12 @@ import sqlite3
 
 source = Path("src/local/yaf/studio/TaskStore.java").read_text()
 ddl = re.findall(r'db.execSQL\("((?:CREATE TABLE task|ALTER TABLE task)[^"]+)"\)', source)
-assert len(ddl) == 5
-create, steering, work, thread, modelchat = ddl
+assert len(ddl) == 6
+create, summary, steering, work, thread, modelchat = ddl
 grant=re.search(r'db.execSQL\("(CREATE TABLE agent_run[^"]+)"',source).group(1)
-for version in (1, 2, 3, 4, 5):
+for version in (1, 2, 3, 4, 5, 6):
     db = sqlite3.connect(":memory:")
-    sql = create
+    sql = create.replace(", turn_summary TEXT", "")
     if version < 4:
         sql = sql.replace(", thread TEXT NOT NULL DEFAULT '', modelchat INTEGER NOT NULL DEFAULT 0", "")
     if version < 3:
@@ -18,8 +18,10 @@ for version in (1, 2, 3, 4, 5):
     if version < 2:
         sql = sql.replace(", steering TEXT NOT NULL DEFAULT ''", "")
     db.execute(sql)
-    if version==5:db.execute(grant)
+    if version>=5:db.execute(grant)
     db.execute("INSERT INTO task(request,project,scope,source,state,checkpoint) VALUES ('keep','Studio','','','PAUSED','[]')")
+    db.execute(summary)
+    assert db.execute("SELECT turn_summary FROM task").fetchone()==(None,)
     if version == 1:
         db.execute(steering)
     if version < 3:
@@ -43,4 +45,4 @@ for version in (1, 2, 3, 4, 5):
     assert db.execute(query,(1,)).fetchall()==[(str(i),) for i in range(9,1,-1)]
     assert db.execute("SELECT count(*) FROM chat_update").fetchone()==(20,)
     db.close()
-    print(f"PASS SQLite schema v{version} -> v6, previous task and checkpoint intact")
+    print(f"PASS SQLite schema v{version} -> v7, previous task and checkpoint intact")
