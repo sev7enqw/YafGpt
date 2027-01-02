@@ -83,7 +83,47 @@ public class BridgeChecks {
         check(!retry.events.contains("fs_send")&&retry.status.equals("REVIEW"));
         System.out.println("PASS paired bridge receipts, alias denial across restart, changed task, wrong player, distinct copies, UI handoff then discovery");
     }
+    static void crossApp(boolean stale)throws Exception{
+        int[] turns={0};
+        AutonomyChecks.Test loop=new AutonomyChecks.Test(null,(model,h,t)->{
+            int i=turns[0]++;
+            switch(i){
+                case 0:return LoopChecks.call(i,"app_folders","{}");
+                case 1:return AutonomyChecks.answer();
+                case 2:
+                    check(h.getJSONObject(h.length()-1).getString("role").equals("developer"));
+                    return LoopChecks.call(i,"app_files","{folder:in,query:'jan',offset:'0'}");
+                case 3:return LoopChecks.call(i,"app_import","{folder:in,path:'jan.txt'}");
+                case 4:return LoopChecks.call(i,"app_export","{folder:out,path:'/work/inbox/jan.txt',name:'copy.txt'}");
+                default:return AutonomyChecks.answer();
+            }
+        }){
+            JSONArray schemas()throws Exception{
+                return new JSONArray("[{tools:[{name:environment},{name:app_folders},{name:app_files},{name:app_import},{name:app_export}]}]");
+            }
+            String receiptId(){return events.get(events.size()-1).equals("app_export")?"proof":null;}
+            boolean verifyReceipt(String id,String tool){return !stale&&id.equals("proof")&&tool.equals("app_export");}
+            String invoke(String name,JSONObject args){
+                events.add(name);
+                if(name.equals("app_folders"))return "[{folder:in},{folder:out}]";
+                if(name.equals("app_files"))return "jan.txt";
+                if(name.equals("app_import"))return "inbox/jan.txt";
+                if(name.equals("app_export"))return "copy.txt";
+                throw new AssertionError(name);
+            }
+        };
+        loop.run("Copy a report across connected apps");
+        check(loop.events.equals(Arrays.asList("app_folders","app_files","app_import","app_export")));
+        check(loop.status.equals(stale?"REVIEW":"COMPLETED"));
+        int[] step={0};
+        DeliveryChecks.Loop retry=new DeliveryChecks.Loop(loop.saved,(m,h,t)->step[0]++==0?
+            LoopChecks.call(70,"app_export","{folder:out,path:'/work/inbox/jan.txt',name:'renamed.txt'}"):AutonomyChecks.answer());
+        retry.run("Copy a report across connected apps");
+        check(!retry.events.contains("app_export"));
+        System.out.println("PASS scripted partner loop, discovery -> replan -> search -> import -> export, no duplicate after restart, "+loop.status);
+    }
     static void partner()throws Exception{
+        crossApp(false);crossApp(true);
         JSONArray history=AgentOrchestrator.initial("copy","");
         event(history,"outcomes","{kinds:'folder:2'}","{ok:true}");
         event(history,"app_export","{folder:'a',path:'/work/data.txt'}","{ok:true,receipt:'first'}");
