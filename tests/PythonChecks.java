@@ -36,6 +36,14 @@ class PythonChecks {
         check(t.status().getInt("runs")==1);
         System.out.println("PASS registered Python form 42, invoke 72, receipt");
         String code="print(sum([int(x) for x in input.values()]))";
+        String trial=LocalProgram.example("virtual.txt","41",code,true);
+        check(run(trial).check("42").startsWith("MISMATCH"));
+        check(run("pass").check("").startsWith("ERROR"));
+        check(run("print('x ')").check("x").startsWith("MISMATCH"));
+        check(run("print('x ')").check("x ").startsWith("PASS"));
+        check(run(LocalProgram.example("virtual.txt","41",code.replace("]))","])+1)"),true)).check("42").startsWith("PASS"));
+        check(run(LocalProgram.example("x","bad",code,true)).check("0").startsWith("ERROR"));
+        System.out.println("PASS MicroPython example mismatch, repair, exception");
         w.write("tools/sum.py",code);w.write("a","11");w.write("b","31");
         LocalProgram.Result out=run(LocalProgram.prepare(w,"tools/sum.py","a|b","total.txt"));
         out.save(w,"total.txt");check(w.read("total.txt").trim().equals("42"));

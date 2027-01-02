@@ -25,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("check_program","program","filename","sample","expected");
             add("view_image","path");
             add("apk_import","package","part");
             add("apk_layout","app","layout","offset");
@@ -100,7 +101,10 @@ final class ToolRegistry {
             }
             JSONObject schema=new JSONObject().put("type","object").put("properties",props)
                 .put("required",required).put("additionalProperties",false);
-            list.put(new JSONObject().put("type","function").put("name",t.getKey()).put("parameters",schema).put("strict",true));
+            JSONObject fn=new JSONObject().put("type","function").put("name",tool).put("parameters",schema).put("strict",true);
+            String help=Delivery.description(tool);
+            if(!help.isEmpty())fn.put("description",help);
+            list.put(fn);
         }
         return new JSONArray().put(new JSONObject().put("type","namespace").put("name","studio")
             .put("description",context()).put("tools",list));
@@ -299,8 +303,17 @@ final class ToolRegistry {
             if(prepared.isEmpty()||prepared.length()>24000)throw new Cloud.Issue("Скрипт должен содержать 1–24000 символов.");
             detail="Создать PNG из фотографии • "+detail+"\n"+prepared;
         }
-        boolean py=name.equals("apply_program")&&arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py");
+        boolean py=name.matches("apply_program|check_program")&&arg.toLowerCase(java.util.Locale.ROOT).endsWith(".py");
         String runtime=py?"MicroPython":"QuickJS";
+        if(name.equals("check_program")){
+            if(!LocalProgram.isProgram(arg)||a.getString("expected").length()>8192)
+                throw new Cloud.Issue("Нужна программа tools/имя.js или tools/имя.py и ожидаемый ответ до 8192 символов.");
+            try{
+                String code=w.read(arg);
+                prepared=LocalProgram.example(a.getString("filename"),a.getString("sample"),code,py);
+                detail="Тест "+runtime+" на искусственном примере • "+detail+"\n"+code;
+            }catch(java.io.IOException ex){throw new Cloud.Issue("Проверь программу, имя входа и размер примера до 8192 символов.");}
+        }
         if(name.equals("apply_program")){
             try{prepared=LocalProgram.prepare(w,arg,a.getString("paths"),a.getString("destination"));}
             catch(java.io.IOException ex){throw new Cloud.Issue("Нужны tools/имя.js или tools/имя.py, до 8 текстовых входов, новый путь и до 128 КиБ вместе с кодом.");}
@@ -320,11 +333,16 @@ final class ToolRegistry {
             apkArg=packageName;
         }
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("apk_rebuild|apk_layout|apk_export_build|apk_palette|apk_theme|apk_style|apk_manifest|apk_tree|apk_plan|apk_patch|apk_diff|apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("check_program|apk_rebuild|apk_layout|apk_export_build|apk_palette|apk_theme|apk_style|apk_manifest|apk_tree|apk_plan|apk_patch|apk_diff|apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
         e.state("Выполняю "+name);
+        if(name.equals("check_program")){
+            LocalProgram.Result output=Sandbox.execute(e,prepared,py);
+            e.guard();
+            return output.check(a.getString("expected"));
+        }
         if(name.equals("compute")||name.equals("filter")){
             if(shell==null)shell=new YafShell(this);
             if(shell.resources().getBoolean("deferCompute"))throw new Cloud.Issue("Запуск отложен из-за нагрузки. Проверь env.");

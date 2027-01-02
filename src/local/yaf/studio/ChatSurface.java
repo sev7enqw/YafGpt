@@ -337,6 +337,7 @@ final class ChatSurface {
             case "grep":case "find":return "Поиск";
             case "read_many":case "read":return "Чтение файлов";
             case "write":case "patch":return "Изменения";
+            case "check_program":return "Проверка программы на примере";
             case "js":case "run":case "analyze":case "transform":return "Выполнение кода";
             case "player":return "Состояние плеера";
             case "playback":return "Управление воспроизведением";

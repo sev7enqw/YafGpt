@@ -20,6 +20,20 @@ final class LocalProgram {
             return "exit "+code+" • "+millis+" мс"+
                 (code==124?" • время истекло":code==125?" • лимит вывода":"")+"\n"+text;
         }
+        String check(String expected){
+            if(code!=0)return "ERROR • "+report();
+            if(text.isEmpty())return "ERROR • нет вывода print()";
+            String actual=text.replace("\r\n","\n");
+            if(actual.endsWith("\n"))actual=actual.substring(0,actual.length()-1);
+            expected=expected.replace("\r\n","\n");
+            if(actual.equals(expected))return "PASS • "+millis+" мс";
+            int i=0;
+            while(i<actual.length()&&i<expected.length()&&actual.charAt(i)==expected.charAt(i))i++;
+            return "MISMATCH • exit 0 • позиция UTF-16 "+i+"\nОжидалось "+sample(expected,i)+"\nПолучено "+sample(actual,i);
+        }
+        private static String sample(String s,int offset){
+            return literal(s.substring(Math.max(0,offset-40),Math.min(s.length(),offset+120)))+" • длина "+s.length();
+        }
         String save(Workspace workspace,String path)throws IOException{
             if(code!=0||text.isEmpty())throw new IOException("no valid result");
             if(Workspace.safe(workspace.root,path).toFile().exists())throw new IOException("exists");
@@ -56,6 +70,14 @@ final class LocalProgram {
         return bind(workspace,paths,code,false);
     }
     static String bind(Workspace workspace,String paths,String code,boolean py)throws IOException{
+        return bindInputs(paths,code,py,workspace::read);
+    }
+    interface Input {String get(String name)throws IOException;}
+    static String example(String name,String value,String code,boolean py)throws IOException{
+        if(name.isEmpty()||name.contains("|")||name.length()>200||value.length()>8192)throw new IOException("example");
+        return bindInputs(name,code,py,key->value);
+    }
+    static String bindInputs(String paths,String code,boolean py,Input input)throws IOException{
         String[] names=paths.split("\\|",-1);
         if(names.length>8||code.trim().isEmpty())throw new IOException("inputs");
         Set<String> seen=new HashSet<>();
@@ -65,7 +87,7 @@ final class LocalProgram {
             Workspace.check();
             if(py)js.append("input_paths.append(").append(LocalProgram.literal(name)).append(")\n");
             js.append("input[").append(literal(name)).append("]=")
-                .append(literal(workspace.read(name))).append(";\n");
+                .append(literal(input.get(name))).append(";\n");
             if(js.length()>Workspace.TEXT)throw new IOException("128 KiB");
         }
         String program=js.append(py?"":"Object.freeze(input);\n").append(code).toString();

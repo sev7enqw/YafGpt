@@ -118,6 +118,7 @@ final class Delivery {
             }else if(name.matches("download|web_download|web_get")){
                 if(value.startsWith("Скачано и проверено • inbox/")){done.add("download");source=true;}
             }else if(name.matches("import_file|fs_stage|import_text|web_save"))source=true;
+            else if(name.equals("check_program")&&value.startsWith("PASS • "))done.add("test");
             else if(name.equals("unpack"))done.add("extract");
             else if(name.equals("pack")||name.equals("zip"))exported("archive",value);
             else if(name.equals("pdf"))exported("pdf",value);
@@ -129,7 +130,8 @@ final class Delivery {
                     exported("soundtrack",value);
             }else if(name.matches("write|patch|undo|restore_version|apply_program|compute|filter|transform|fs_run")){
                 done.add("text");
-                done.remove("test");
+                // Applying an already checked program only creates a new output file.
+                if(!name.equals("apply_program"))done.remove("test");
                 if(name.matches("write|patch")&&new JSONObject(call.getString("arguments")).optString("path").matches(".+[.](js|py)"))
                     done.add("program");
             }else if(name.matches("run|py|js|analyze")&&value.startsWith("exit 0 "))done.add("test");
@@ -182,6 +184,18 @@ final class Delivery {
         if(n<Math.max(2,count)||n>60)throw new IllegalArgumentException();
         return n*1000;
     }
+    static String description(String tool){
+        switch(tool){
+            case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";
+            case "app_routes":return "Проверить для видимого приложения доступные фоновые действия и форматы Android. Учитывай eligible.";
+            case "routes":return "Возможные действия для конкретных файлов проекта. Пути через |.";
+            case "programs":return "Найти существующие программы проекта в tools/ перед написанием новой.";
+            case "check_program":return "Проверить tools/имя.js или .py без записи. Единственный виртуальный вход input[filename] равен sample. Сравнить print с expected без последнего переноса. При MISMATCH исправь код и повтори тот же пример.";
+            case "apply_program":return "Выполнить tools/имя.js или .py с input по именам файлов проекта через |. Записать print в новый файл и проверить чтением.";
+            case "patch":return "Изменить одно точное вхождение before в текстовом файле проекта. После правки повтори тесты.";
+            default:return "";
+        }
+    }
     static String[] options(String mime){
         if(mime.matches("image/(jpeg|png)"))return new String[]{"slideshow","photo_filter","export_file","pack"};
         if(mime.equals("image/webp"))return new String[]{"slideshow","export_file","pack"};
@@ -190,7 +204,7 @@ final class Delivery {
         if(mime.equals("application/zip")||mime.equals("application/vnd.android.package-archive"))
             return new String[]{"archive_info","unpack","export_file"};
         if(mime.startsWith("text/")||mime.matches("application/(json|xml|javascript)"))
-            return new String[]{"read","apply_program","transform","pdf","pack","export_file"};
+            return new String[]{"read","check_program","apply_program","transform","pdf","pack","export_file"};
         return new String[]{"file_info","pack","export_file"};
     }
 }

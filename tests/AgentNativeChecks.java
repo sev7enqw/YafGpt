@@ -62,6 +62,46 @@ public class AgentNativeChecks {
             }
         };
     }
+    static void examples()throws Exception{
+        String path="tools/double.js";
+        step=0;
+        saved=null;
+        String code="print(Number(Object.values(input)[0])+2)";
+        AgentOrchestrator loop=new AgentOrchestrator("fixture",null,(m,h,t)->{
+            switch(++step){
+                case 1:return call("write","path",path,"text",code);
+                case 2:case 7:return call("check_program","program",path,"filename","x","sample","2","expected","4");
+                case 3:case 5:return call("check_program","program",path,"filename","x","sample","0","expected","0");
+                case 4:
+                    JSONObject result=new JSONObject(h.getJSONObject(h.length()-1).getString("output"));
+                    check(!result.getBoolean("ok")&&result.getString("result").contains("MISMATCH"));
+                    return call("patch","path",path,"before","+2","after","*2");
+                case 6:
+                    check(AgentOrchestrator.unverifiedRuns(new JSONArray(saved)).size()==1);
+                    break;
+                case 8:check(AgentOrchestrator.unverifiedRuns(h).isEmpty());break;
+                default:throw new AssertionError(step);
+            }
+            return new JSONArray("[{type:message,content:[{text:'done'}]}]");
+        }){
+            JSONArray schemas(){return new JSONArray();}
+            void guard(){}
+            void state(String s){}
+            void record(String s){}
+            void outcome(String s){status=s;}
+            void save(String s){saved=s;}
+            boolean share(String name,String result){return true;}
+            String invoke(String name,JSONObject a)throws Exception{
+                if(name.equals("write"))return w.write(path,a.getString("text"));
+                if(name.equals("patch"))return w.patch(path,a.getString("before"),a.getString("after"));
+                String js=LocalProgram.example(a.getString("filename"),a.getString("sample"),w.read(path),false);
+                return new LocalProgram.Result(Sandbox.evaluate(js.getBytes(StandardCharsets.UTF_8)),0).check(a.getString("expected"));
+            }
+        };
+        loop.run("double numbers");
+        check(step==8&&status.equals("COMPLETED")&&!new File(w.root.toFile(),"x").exists());
+        System.out.println("PASS QuickJS exit 0 mismatch -> patch -> pending old example -> repeat -> verified");
+    }
     public static void main(String[] args)throws Exception{
         File home=new File(args[0]);
         System.load(new File(home,"libstudio.so").getAbsolutePath());
@@ -72,6 +112,7 @@ public class AgentNativeChecks {
         agent().run("calculate");
         check(operations.equals(Arrays.asList("write","run","patch","run")));
         check(status.equals("COMPLETED")&&w.read("calc.js").contains("6*7"));
+        examples();
         System.out.println("PASS milestones -> write -> failing QuickJS -> interrupted provider -> resume -> repair -> QuickJS 42, no write replay");
     }
 }
