@@ -6,7 +6,7 @@ import java.util.*;
 /** Reconstruct only paired executor observations. The model never supplies a source receipt. */
 final class BridgeHistory {
     static final String OUTPUTS="theme_copy|avatar|photo_filter|jpg|cut_movie|movie|join|mute|slideshow|pack|zip|pdf";
-    static final String COPIES="fs_send|provider_export";
+    static final String COPIES="fs_send|provider_export|app_export";
     final Set<String> copied=new HashSet<>(),refused=new HashSet<>();
     String latest="",producer="";
     boolean blockedCopy,blockedPlayer,blockedCalendar,unconfirmed;
@@ -17,7 +17,8 @@ final class BridgeHistory {
     }
     String key(String name,JSONObject args){
         String path=source(name,args);
-        return path.equals("/result")?path+"@"+latest:path;
+        String target=name.equals("app_export")?"app:"+args.optString("folder")+":":"";
+        return target+(path.equals("/result")?path+"@"+latest:path);
     }
     BridgeHistory(JSONArray history)throws JSONException{
         Map<String,JSONObject> pending=new HashMap<>();
@@ -62,6 +63,13 @@ final class BridgeHistory {
                 }
             }
             if(name.equals("calendar_add")&&!ok)blockedCalendar=unconfirmed=true;
+            if(name.matches("app_import|process_text|app_files")&&!ok){
+                String error=out.optString("error");
+                if(name.equals("process_text")||error.matches("(?is).*(отмен|отклон|withheld).*")){
+                    refused.add(name);unconfirmed=true;
+                    if(!name.equals("process_text")){refused.add("app_files");refused.add("app_import");}
+                }
+            }
             if(name.equals("playback")&&!ok)blockedPlayer=unconfirmed=true;
             if(ok&&AgentOrchestrator.handoff(name))unconfirmed=true;
         }

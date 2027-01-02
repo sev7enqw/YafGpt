@@ -11,6 +11,7 @@ final class ToolRegistry {
     ArtifactLedger.Entry output;
     final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
+    AppFolders automaticFolder;
     YafShell shell;
     boolean projectObservation,approvedOutput;
     final Map<String,String[]> tools=new LinkedHashMap<>();
@@ -25,6 +26,8 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("app_folders");add("app_files","folder","query","offset");add("app_import","folder","path");add("app_export","folder","path","name");
+            add("text_handlers");add("process_text","handler","text","destination");
             add("device_actions");add("calendar_busy","start","end");add("calendar_add","start","end","title");
             add("theme_info","path","query");add("theme_copy","path","changes");add("pin_shortcut","label","title","color");
             add("probe_runtime","runtime");
@@ -154,7 +157,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("device_actions|calendar_busy|theme_info|scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("app_folders|app_files|text_handlers|device_actions|calendar_busy|theme_info|scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -162,7 +165,7 @@ final class ToolRegistry {
     String invoke(String name,JSONObject a,int[] wasmArgs)throws Exception{
         if(wasmArgs!=null&&(!name.equals("run")||e.remote||!e.job.work.isEmpty()))throw new IllegalArgumentException();
         projectObservation=false;
-        inputPath=null;
+        inputPath=null;automaticFolder=null;
         approvedOutput=false;
         String[] keys=tools.get(name);
         if(keys==null||a.length()!=keys.length||a.toString().length()>150000)throw new IllegalArgumentException();
@@ -187,6 +190,47 @@ final class ToolRegistry {
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
         if(e.remote&&name.matches("player|playback|fs_send|provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.equals("process_text"))return TextExchange.run(e,w,arg,a.getString("text"),a.getString("destination"));
+        if(name.matches("app_folders|text_handlers")){
+            AppFolders.local(e);
+            e.broker.approve("Проверить подключения приложений",name,false,false);
+            return (name.equals("app_folders")?AppFolders.catalog(e,null):TextExchange.handlers(e,null)).toString();
+        }
+        if(name.matches("app_files|app_import|app_export")){
+            AppFolders f=AppFolders.get(e,arg);
+            boolean send=name.equals("app_export"),search=name.equals("app_files");
+            boolean auto=f.auto(e.prefs,send)&&(!send||a.getString("path").equals("/result"));
+            f.check(e,send,auto);
+            String call=name+" • "+UUID.randomUUID();
+            e.record("Инструмент • "+call);
+            Files files=new Files(e,f);
+            String value;
+            if(send){
+                String path=a.getString("path");
+                if((!path.equals("/result")&&!path.startsWith("/work/"))||path.equals("/result")&&output==null)
+                    throw new Cloud.Issue("Нужен файл из /work или проверенный результат этой задачи.");
+                if(disk==null)disk=new PhoneDisk(e,w);
+                value=files.send(disk,path,a.getString("name"),call,output,auto);
+            }else{
+                String target=a.getString(search?"query":"path");
+                if(target.length()>1024||target.matches("(?s).*[\\p{Cntrl}\\p{Cf}].*"))throw new IllegalArgumentException();
+                if(!search&&!AutoPolicy.validInput("import_file",target))throw new IllegalArgumentException();
+                if(!auto)e.broker.approve(search?"Поиск в папке приложения":"Импорт копии в проект. Данные могут быть доступны OpenAI.",
+                    f.label+" • "+f.pkg+"\n"+target,!search,true);
+                f.check(e,false,auto);
+                files.automaticRead=auto;
+                e.state("Читаю папку • "+f.label);
+                if(search){
+                    List<String> hits=new ArrayList<>();
+                    for(String path:files.scan("/copy").keySet())
+                        if(path.toLowerCase(Locale.ROOT).contains(target.toLowerCase(Locale.ROOT)))hits.add(path);
+                    value=VirtualDisk.page(hits,VirtualDisk.offset(a.getString("offset")));
+                }else value=files.bring(w,target,call);
+            }
+            f.check(e,send,auto);
+            if(auto)automaticFolder=f;
+            return value;
+        }
         if(name.equals("device_actions")){
             e.broker.approve("Проверить фоновые возможности телефона","Без имён приложений, файлов и календарей",false,false);
             JSONObject env=environment();
@@ -199,6 +243,8 @@ final class ToolRegistry {
                 env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
                 !player.isEmpty(),PlayerAccess.mayShare(e,player),calendar!=null,CalendarAccess.writable(e,calendar),
                 auto,!"none".equals(env.getString("photoPermission")));
+            JSONArray connected=AppFolders.catalog(e,null);
+            if(connected.length()>0)BridgeCatalog.connections(actions,connected,mode!=0);
             for(int i=0;i<actions.length();i++){
                 JSONObject route=actions.getJSONObject(i);
                 String tool=route.getString("tool");
@@ -533,6 +579,7 @@ final class ToolRegistry {
                     routes.getJSONObject(0).put("auto",e.broker.input("fs_list","/shared"));
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
                     .put("versionStamp",ProjectMemory.stamp(info)).put("backgroundRoutes",routes)
+                    .put("connectedFolders",AppFolders.catalog(e,pkg)).put("interactiveText",TextExchange.handlers(e,pkg))
                     .put("connectedFolderOwnedByApp",owned)
                     .put("api",android.os.Build.VERSION.SDK_INT).put("formats",matches)
                     .put("scope","Visible Android activities, no private access. Background alternatives run in Studio.").toString();

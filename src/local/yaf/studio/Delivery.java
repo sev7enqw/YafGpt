@@ -121,7 +121,7 @@ final class Delivery {
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
                 continue;
             }
-            if(name.matches("provider_export|fs_send")){
+            if(name.matches("provider_export|fs_send|app_export")){
                 String key=out.optString("receipt");
                 if(key.isEmpty()||!verify.valid(key,name))invalidReceipt=true;
                 else confirmed("folder",key);
@@ -189,7 +189,7 @@ final class Delivery {
                 exported("video",value);
                 if(name.matches("cut_movie|slideshow")&&new JSONObject(call.getString("arguments")).optString("audio").length()>0)
                     exported("soundtrack",value);
-            }else if(name.matches("write|patch|undo|restore_version|apply_program|compute|filter|transform|fs_run")){
+            }else if(name.matches("write|patch|undo|restore_version|apply_program|compute|filter|transform|fs_run|process_text")){
                 done.add("text");
                 // Applying an already checked program only creates a new output file.
                 if(!name.equals("apply_program"))done.remove("test");
@@ -267,6 +267,12 @@ final class Delivery {
     }
     static String description(String tool){
         switch(tool){
+            case "app_folders":return "Connected document providers for this project. Check read/write and autoRead/autoResult.";
+            case "app_files":return "Search connected tree by relative path substring. Empty query lists files. Offset 0 first.";
+            case "app_import":return "Copy one file from a connected app folder into the workspace and verify.";
+            case "app_export":return "New verified copy of /work/file or /result into a connected folder. No overwrite.";
+            case "text_handlers":return "Visible Android text processors supporting ACTION_PROCESS_TEXT.";
+            case "process_text":return "Interactive text round trip with approval. Save returned text to a new project .txt file.";
             case "device_actions":return "Текущие фоновые маршруты Android, разрешения, проверка и запасные варианты. Обнови при изменении доступа.";
             case "calendar_busy":return "Занятые интервалы одного календаря без названий. start и end местные YYYY-MM-DDTHH:mm до недели.";
             case "calendar_add":return "Создать одно событие с согласия, проверить чтением. start и end местные YYYY-MM-DDTHH:mm, до 24 ч, title до 120 знаков.";

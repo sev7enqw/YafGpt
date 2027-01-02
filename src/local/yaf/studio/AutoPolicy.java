@@ -9,7 +9,10 @@ final class AutoPolicy {
         return mode==2&&!remote&&!tree.isEmpty()&&tree.equals(grant);
     }
     static boolean input(int mode,boolean remote,boolean context,String tree,String grant,String tool,String path){
-        if(!context||!folder(mode,remote,tree,grant)||path.length()>512||
+        return context&&folder(mode,remote,tree,grant)&&validInput(tool,path);
+    }
+    static boolean validInput(String tool,String path){
+        if(path.length()>512||
            path.matches("(?s).*[\\p{Cntrl}\\p{Cf}:|\\\\].*"))return false;
         if(tool.equals("fs_list")&&path.equals("/shared"))return true;
         if(tool.equals("fs_list")||tool.equals("fs_stage")){
@@ -20,7 +23,7 @@ final class AutoPolicy {
         return true;
     }
     static boolean appInfo(int mode,boolean remote,boolean consent,boolean enabled,String tool){
-        return mode==2&&!remote&&consent&&enabled&&tool.matches("apk_layout|apk_rebuild|apk_palette|apk_theme|apk_style|apk_import|apk_tree|apk_list|apk_plan|apk_patch|apk_manifest|apk_diff|apk_extract|apk_customize|apps|app_routes|inspect|handlers|app_support|public_search");
+        return mode==2&&!remote&&consent&&enabled&&tool.matches("app_folders|text_handlers|apk_layout|apk_rebuild|apk_palette|apk_theme|apk_style|apk_import|apk_tree|apk_list|apk_plan|apk_patch|apk_manifest|apk_diff|apk_extract|apk_customize|apps|app_routes|inspect|handlers|app_support|public_search");
     }
     static boolean share(int mode,boolean remote,boolean consent,String tool){
         return mode==2&&!remote&&consent&&tool.matches("device_actions|probe_runtime|check_program|use_tool|register_tool|tool_catalog|outcomes|routes|cut_movie|photo_filter|slideshow|index|checkpoint|versions|version_diff|programs|apply_program|compute|filter|web_assets|web_slice|web_search|web_read|web_follow|web_find|web_download|web_get|web_save|environment|download|file_info|tree|grep|read|read_many|diff|write|patch|js|py|run|analyze|transform");

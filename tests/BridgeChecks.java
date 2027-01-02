@@ -83,7 +83,37 @@ public class BridgeChecks {
         check(!retry.events.contains("fs_send")&&retry.status.equals("REVIEW"));
         System.out.println("PASS paired bridge receipts, alias denial across restart, changed task, wrong player, distinct copies, UI handoff then discovery");
     }
+    static void partner()throws Exception{
+        JSONArray history=AgentOrchestrator.initial("copy","");
+        event(history,"outcomes","{kinds:'folder:2'}","{ok:true}");
+        event(history,"app_export","{folder:'a',path:'/work/data.txt'}","{ok:true,receipt:'first'}");
+        BridgeHistory bridge=new BridgeHistory(history);
+        check(bridge.copied.contains(bridge.key("app_export",new JSONObject("{folder:'a',path:'/work/data.txt',name:'other.txt'}"))));
+        check(!bridge.copied.contains(bridge.key("app_export",new JSONObject("{folder:'b',path:'/work/data.txt'}"))));
+        check(!new Delivery(history,(k,t)->true).missing().isEmpty());
+        event(history,"app_export","{folder:'b',path:'/work/data.txt'}","{ok:true,receipt:'second'}");
+        check(new Delivery(history,(k,t)->t.equals("app_export")).missing().isEmpty());
+        check(new Delivery(history,(k,t)->!k.equals("first")).invalidReceipt);
+        event(history,"app_export","{folder:'c',path:'/work/data.txt'}","{ok:false,error:'uncertain'}");
+        check(new BridgeHistory(history).blockedCopy);
+        event(history,"process_text","{}","{ok:false,error:'cancelled'}");
+        event(history,"app_files","{}","{ok:false,error:'Действие отклонено.'}");
+        check(new BridgeHistory(history).refused.containsAll(Arrays.asList("app_import","app_files","process_text")));
+        check(AgentOrchestrator.observedStatus(history).equals("REVIEW"));
+        for(int mask=0;mask<8;mask++){
+            boolean read=(mask&1)!=0,write=(mask&2)!=0,mode=(mask&4)!=0;
+            JSONArray actions=new JSONArray();
+            BridgeCatalog.connections(actions,new JSONArray().put(new JSONObject().put("read",read).put("write",write&&read)),mode);
+            check(actions.length()==4);
+            check(actions.getJSONObject(0).getBoolean("eligible"));
+            check(actions.getJSONObject(1).getBoolean("eligible")==read);
+            check(actions.getJSONObject(2).getBoolean("eligible")== (read&&mode));
+            check(actions.getJSONObject(3).getBoolean("eligible")== (read&&write&&mode));
+        }
+        System.out.println("PASS provider routing, two destinations, no fake receipt, ambiguous export blocked, text cancellation and denied inputs");
+    }
     public static void main(String[] args)throws Exception{
+        partner();
         evidence();
         check(BridgeCatalog.routes(true,false,true,true,true,false,true).length()==0);
         JSONArray denied=BridgeCatalog.routes(false,true,true,true,true,true,false);

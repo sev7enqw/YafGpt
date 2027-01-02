@@ -303,6 +303,7 @@ public class Desk extends Activity {
  button(pages[1],"Сменить или создать проект",v->project());
  button(pages[1],"Память агента",v->ProjectMemory.show(this));
  button(pages[1],"Правила и контекст проекта",v->projectRules());
+ button(pages[1],"Папки приложений",v->AppFolders.show(this));
  button(pages[1],"Файлы и программы",v->browse());
  button(pages[1],"Экспорт проекта в ZIP",v->launch("/pack"));
  button(pages[1],"Редактор",v->select(3));
@@ -323,7 +324,7 @@ public class Desk extends Activity {
  code=text(body,"",14,ACC);code.setTextIsSelectable(true);
  button(body,"Разрешить уведомления",v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);else startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));});
  button(body,"Сбросить правила и отключить папку",v->{
- if(locked())return;resetRules();release();prefs.edit().remove("tree").apply();});
+ if(locked())return;resetRules();String old=prefs.getString("tree","");prefs.edit().remove("tree").apply();if(!old.isEmpty())AppFolders.release(this,prefs,Uri.parse(old));});
  button(body,"Очистить консоль",v->{synchronized(Engine.class){Engine.journal.setLength(0);Engine.chat.setLength(0);}input.setText("");});
  text(body,"Локальные команды работают без входа. OpenAI получает текст запроса и до 8 последних обычных пар сообщений этого чата. Новый чат начинает отдельную историю. При автономном запуске одно согласие разрешает отправку результатов и содержимого копий OpenAI на время задачи. Auto с контекстом разрешает передачу OpenAI данных проекта и вывода программ до сброса. Веб-поиск передаёт запрос DuckDuckGo. Чтение страниц и загрузки связываются с выбранными сайтами. Auto с контекстом также передаёт модели прочитанные веб-данные. Поиск Wikimedia отправляет подтверждённый запрос в Википедию или Commons. Telegram всегда требует подтверждения. Задачи и история хранятся на телефоне. Очистка консоли не удаляет базу.",13,MUTED);
  text(body,"Почему можно проверить • Встроенный JS работает с отдельным UID. Управление экраном выключено. Проверяй содержимое перед отправкой. Стоп прерывает работу и соединение Telegram.",13,MUTED);
@@ -346,15 +347,16 @@ public class Desk extends Activity {
  select(selected>0?2:0);
  }
  void resetRules(){SharedPreferences.Editor ed=prefs.edit().putInt("policy",1);for(String k:prefs.getAll().keySet())if(k.startsWith("allow/"))ed.remove(k);ed.apply();}
- void release(){for(UriPermission u:getContentResolver().getPersistedUriPermissions())try{getContentResolver().releasePersistableUriPermission(u.getUri(),(u.isReadPermission()?1:0)|(u.isWritePermission()?2:0));}catch(Exception ignore){}}
  protected void onActivityResult(int request,int result,Intent data){
  super.onActivityResult(request,result,data);
+ if(request==AppFolders.PICK){AppFolders.picked(this,result,data);return;}
+ if(request>=TextExchange.REQUEST){TextExchange.receive(request,result,data);return;}
  if(request==72){if(result==RESULT_OK&&data!=null)chat.attachments.selected(data);return;}
  if(request!=41||result!=RESULT_OK||data==null||data.getData()==null||locked())return;
  try{Uri u=data.getData();int flags=data.getFlags()&3;
  getContentResolver().takePersistableUriPermission(u,flags);
  resetRules();prefs.edit().putString("tree",u.toString()).apply();
- for(UriPermission old:getContentResolver().getPersistedUriPermissions())if(!old.getUri().equals(u))try{getContentResolver().releasePersistableUriPermission(old.getUri(),(old.isReadPermission()?1:0)|(old.isWritePermission()?2:0));}catch(Exception ignore){}
+ for(UriPermission old:getContentResolver().getPersistedUriPermissions())if(!AppFolders.held(prefs,old.getUri()))try{getContentResolver().releasePersistableUriPermission(old.getUri(),(old.isReadPermission()?1:0)|(old.isWritePermission()?2:0));}catch(Exception ignore){}
  }catch(Exception e){toast("Не удалось сохранить доступ к папке.");}
  }
  void autoMode(boolean share){

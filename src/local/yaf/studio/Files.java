@@ -25,9 +25,13 @@ class Files {
     previousHash=progress.digest;
  }
  Engine e; ContentResolver cr; Uri tree,dir;
- Files(Engine service)throws Exception{
+ AppFolders connection;
+ boolean automaticRead;
+ Files(Engine service)throws Exception{this(service,null);}
+ Files(Engine service,AppFolders connection)throws Exception{
+ this.connection=connection;
  e=service;cr=e.getContentResolver();
- String folder=e.prefs.getString("tree","");
+ String folder=connection!=null?connection.uri.toString():e.prefs.getString("tree","");
  if(folder.isEmpty())throw new Cloud.Issue("Выбери рабочую папку.");
  tree=Uri.parse(folder);dir=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
  }
@@ -54,7 +58,8 @@ class Files {
         public void guard()throws Exception{
             e.broker.scope();
             int mode=e.prefs.getInt("policy",1);
-            if(mode==0||auto&&!AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")))
+            if(connection!=null)connection.check(e,true,auto);
+            if(mode==0||connection==null&&auto&&!AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")))
                 throw new Cloud.Issue("Режим доступа или результат изменился.");
         }
         public void approve(String label,long size,String hash)throws Exception{
@@ -104,7 +109,7 @@ class Files {
             throw new Cloud.Issue("Копия создана, но подтверждение не сохранилось. Не повторяй передачу.");
         }
         String hash=verified.hash;
-        return "Проверено чтением • /shared/"+name+" • SHA-256 "+hash;
+        return "Проверено чтением • "+(connection==null?"/shared/":connection.label+"/")+name+" • SHA-256 "+hash;
     }catch(Cloud.Issue ex){throw ex;}
     catch(IOException|SecurityException ex){
         e.guard();
@@ -118,7 +123,8 @@ class Files {
     Uri src=scan("/import_file").get(source);
     if(src==null)throw new Cloud.Issue("Документ не найден в подключённой папке.");
     e.broker.scope();
-    if(autoCall!=null&&!e.broker.input("import_file",source))throw new Cloud.Issue("Отозван доступ к папке.");
+    if(connection!=null)connection.check(e,false,automaticRead);
+    if(connection==null&&autoCall!=null&&!e.broker.input("import_file",source))throw new Cloud.Issue("Отозван доступ к папке.");
     try(ContentProviderClient provider=ProviderIO.connect(cr,src);
         android.content.res.AssetFileDescriptor asset=provider.openAssetFile(src,"r");
         InputStream in=asset==null?null:asset.createInputStream()){
@@ -127,7 +133,8 @@ class Files {
         String name=source.substring(source.lastIndexOf('/')+1);
         String path=Transfers.save(w,in,name,asset.getDeclaredLength(),(n,total)->{
             e.broker.scope();
-            if(autoCall!=null&&!AutoPolicy.input(e.prefs.getInt("policy",1),e.remote,
+            if(connection!=null)connection.check(e,false,automaticRead);
+            if(connection==null&&autoCall!=null&&!AutoPolicy.input(e.prefs.getInt("policy",1),e.remote,
                 e.prefs.getBoolean("allow/projectContext",false),e.job.scope,
                 e.prefs.getString("allow/inputTree/"+e.job.project,""),"import_file",source))
                 throw new Cloud.Issue("Импорт остановлен. Изменился доступ.");
@@ -183,6 +190,7 @@ class Files {
  Set<String> visited=new HashSet<>();
  int seen=0;
  while(!folders.isEmpty()){
+ if(connection!=null)connection.check(e,false,automaticRead);
  String prefix=folders.keySet().iterator().next();
  String id=folders.remove(prefix);
  if(!visited.add(id)||prefix.length()>1024)throw new Cloud.Issue("Циклическая или слишком глубокая папка.");
@@ -192,7 +200,7 @@ class Files {
  if(c.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING,false))throw new Cloud.Issue("Провайдер ещё загружает папку. Повтори чтение позже.");
  while(c.moveToNext()){e.guard();
  if(++seen>5000)throw new Cloud.Issue("Выбери папку до 5000 элементов.");
- String name=c.getString(1);if(name==null||name.startsWith(".")||name.contains("/")||name.contains("\\"))continue;
+ String name=c.getString(1);if(name==null||name.isEmpty()||name.matches("(?s).*\\p{Cf}.*")||name.startsWith(".")||name.contains("/")||name.contains("\\"))continue;
  if(name.contains("|")||name.matches("(?s).*\\p{Cntrl}.*"))continue;
  name=prefix+name;
  if(Document.MIME_TYPE_DIR.equals(c.getString(2))){

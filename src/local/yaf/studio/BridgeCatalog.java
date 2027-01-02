@@ -29,6 +29,21 @@ final class BridgeCatalog {
         }
         return list;
     }
+    static void connections(JSONArray actions,JSONArray connected,boolean writable)throws JSONException{
+        boolean read=false,write=false;
+        for(int i=0;i<connected.length();i++){
+            read|=connected.getJSONObject(i).getBoolean("read");
+            write|=connected.getJSONObject(i).getBoolean("write");
+        }
+        for(String tool:new String[]{"app_folders","app_files","app_import","app_export"}){
+            boolean send=tool.equals("app_export"),inventory=tool.equals("app_folders"),copy=tool.equals("app_import");
+            actions.put(route(tool,inventory?"project":"folder ID from app_folders",send?"new document":copy?"workspace copy":"listing",
+                send?"SHA-256 readback":copy?"verified copy":"live grant check","per connected folder",
+                inventory||(send?writable&&write:read&&(!copy||writable)),false)
+                .put("cost",send||copy?"file size":"metadata").put("access","per-folder SAF, check app_folders for Auto")
+                .put("fallback","workspace"));
+        }
+    }
     // Inventory contains no package, account, song, calendar name or URI.
     static JSONArray device(boolean writable,boolean readTree,boolean writeTree,boolean autoFolder,
                             boolean session,boolean autoSession,boolean calendar,boolean calendarWrite,

@@ -523,12 +523,86 @@ public class Probe extends Activity {
             Log.i("YafTest","PASS synthetic calendar removed");
         }
     }
+    final java.util.concurrent.BlockingQueue<Intent> grants=new java.util.concurrent.ArrayBlockingQueue<>(1);
+    protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==521&&result==RESULT_OK&&data!=null)grants.offer(data);
+    }
+    static final class PartnerLab extends Engine {
+        PartnerLab(Context c){attachBaseContext(c);}
+        @Override void guard()throws InterruptedException{if(Thread.currentThread().isInterrupted())throw new InterruptedException();}
+        @Override String waitFor(String text,boolean consent,String raw)throws Exception{
+            if(consent&&text.contains("local.yaf.fixture.docs")&&text.contains("SHA-256"))return "once";
+            if(consent&&raw.equals("local.yaf.fixture/local.yaf.fixture.Partner$Screen")&&text.endsWith("study"))return "launch";
+            throw new IOException("unexpected permission");
+        }
+    }
+    void partnerTest()throws Exception{
+        if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu")||Engine.live!=null||
+            getSharedPreferences("studio",0).contains("oauth"))throw new IOException("offline emulator only");
+        String pkg="local.yaf.fixture",project="Partner"+System.currentTimeMillis();
+        if(getPackageManager().getApplicationInfo(pkg,0).uid==getApplicationInfo().uid)throw new IOException("UID");
+        Engine e=ui(()->new PartnerLab(this));
+        e.prefs=getSharedPreferences("partner-test",0);
+        e.prefs.edit().clear().putString("project",project).putInt("policy",2).putBoolean("allow/projectContext",true).commit();
+        e.broker=new CapabilityBroker(e);e.store=TaskStore.get(this);
+        try(MatrixCursor task=new MatrixCursor("id,request,project,scope,model,source,checkpoint,work,thread".split(","))){
+            task.addRow(new Object[]{-36L,"partner",project,"","offline","",null,"",""});
+            task.moveToFirst();e.job=new TaskStore.Job(task);
+        }
+        ToolRegistry tools=new ToolRegistry(e);
+        ui(()->{startActivityForResult(new Intent().setClassName(pkg,pkg+".Partner$Screen"),521);return true;});
+        Intent data=grants.poll(120,java.util.concurrent.TimeUnit.SECONDS);
+        if(data==null)throw new IOException("missing partner result");
+        Uri a=data.getData(),b=data.getClipData().getItemAt(0).getUri();
+        if(!"local.yaf.fixture.docs".equals(a.getAuthority())||!"local.yaf.fixture.docs".equals(b.getAuthority()))throw new IOException("wrong grant");
+        ContentResolver cr=getContentResolver();
+        cr.takePersistableUriPermission(a,3);cr.takePersistableUriPermission(b,3);
+        try{
+            String in=AppFolders.bind(e,e.prefs,project,a,"Input"),out=AppFolders.bind(e,e.prefs,project,b,"Output");
+            e.prefs.edit().putBoolean("allow/"+AppFolders.prefix(project)+in+"/in",true).commit();
+            JSONArray catalog=new JSONArray(tools.invoke("app_folders",new JSONObject()));
+            if(catalog.length()!=2||!catalog.getJSONObject(0).getBoolean("autoRead")||catalog.getJSONObject(1).getBoolean("autoRead")||
+                AppFolders.all(e.prefs,"Other").size()!=0)throw new IOException("scope");
+            if(new JSONObject(tools.invoke("device_actions",new JSONObject())).getJSONArray("background").length()!=14)throw new IOException("catalog");
+            Log.i("YafTest","PASS two persisted trees, separate provider UID, project and Auto isolation");
+            JSONObject find=new JSONObject().put("folder",in).put("query","source").put("offset","0");
+            if(!tools.invoke("app_files",find).contains("source.txt"))throw new IOException("listing");
+            tools.invoke("app_import",new JSONObject().put("folder",in).put("path","source.txt"));
+            if(tools.automaticFolder==null||tools.w.files().size()!=1||!tools.w.read(tools.w.files().iterator().next()).equals("42"))
+                throw new IOException("import");
+            Log.i("YafTest","PASS app_files -> app_import -> verified workspace copy 42");
+            tools.w.write("answer.txt","84");
+            JSONObject send=new JSONObject().put("folder",out).put("path","/work/answer.txt").put("name","result-"+System.currentTimeMillis()+".txt");
+            tools.invoke("app_export",send);
+            if(!new ArtifactLedger(e.getNoBackupFilesDir(),e.job.id).verify(e.receipt,"app_export",src->cr.openInputStream(Uri.parse(src)),e::guard))
+                throw new IOException("readback");
+            try{tools.invoke("app_export",send);throw new IOException("collision accepted");}catch(Cloud.Issue expected){
+                if(!expected.getMessage().contains("занято"))throw expected;
+            }
+            Log.i("YafTest","PASS external provider write, scripted approval, SHA-256 readback, duplicate rejected");
+            cr.releasePersistableUriPermission(a,3);
+            try{tools.invoke("app_files",find);throw new IOException("grant reused");}catch(Cloud.Issue expected){}
+            if(AppFolders.get(e,out).access(e)==0)throw new IOException("wrong grant released");
+            Log.i("YafTest","PASS revoked input denied, independent output still connected");
+        }finally{
+            for(Uri u:new Uri[]{a,b})try{cr.releasePersistableUriPermission(u,3);}catch(SecurityException ignore){}
+        }
+        String handler=TextExchange.handlers(this,pkg).getJSONObject(0).getString("handler");
+        ui(()->{startActivity(new Intent(this,Desk.class));return true;});
+        for(int i=0;i<240&&Desk.visible==null;i++)Thread.sleep(500);
+        Thread.sleep(1000);
+        tools.invoke("process_text",new JSONObject().put("handler",handler).put("text","study").put("destination","reply.txt"));
+        if(!tools.w.read("reply.txt").equals("STUDY"))throw new IOException("text response");
+        Log.i("YafTest","PASS ACTION_PROCESS_TEXT via Desk, scripted launch approval, separate UID, saved and read STUDY");
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("partner".equals(getIntent().getStringExtra("suite"))){partnerTest();return;}
                 if("device".equals(getIntent().getStringExtra("suite"))){deviceTest();return;}
                 if("runtime".equals(getIntent().getStringExtra("suite"))){
                     if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu"))throw new IOException();
