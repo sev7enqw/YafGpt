@@ -71,19 +71,24 @@ final class BuildShelf {
         for(int i=0;i<32;i++)bytes[i]=(byte)Integer.parseInt(hex.substring(i*2,i*2+2),16);
         return bytes;
     }
-    static String export(Engine e,Workspace w,String id)throws Exception{
+    static JSONObject verified(Engine e,Workspace w,String id)throws Exception{
         if(!id.matches("[0-9a-f-]{36}"))throw new Cloud.Issue("Проверь идентификатор сборки.");
         String raw=e.prefs.getString("apkBuild/"+e.job.project+"/"+id,null);
         if(raw==null)throw new Cloud.Issue("Сборка не найдена в этом проекте.");
         JSONObject receipt=new JSONObject(raw);
+        e.guard();
+        try{ApkPatch.verifyParts(w,id,receipt);}
+        catch(IOException|org.json.JSONException invalid){
+            e.guard();
+            throw new Cloud.Issue("Комплект изменён или неполный. Проверка не пройдена.");
+        }
+        e.guard();
+        return receipt;
+    }
+    static String export(Engine e,Workspace w,String id)throws Exception{
+        JSONObject receipt=verified(e,w,id);
         JSONArray files=receipt.getJSONArray("parts");
         JSONObject hashes=receipt.getJSONObject("hashes");
-        for(int i=0;i<files.length();i++){
-            String path=files.getString(i);
-            File file=Workspace.safe(w.root,path).toFile();
-            if(!file.isFile()||!hashes.getString(path).equals(ApkPatch.sha(file)))
-                throw new Cloud.Issue("Файлы изменились или удалены. Экспорт отменён.");
-        }
         if(files.length()==1){
             String path=files.getString(0);
             String name=Transfers.clean(receipt.getString("package"))+"-"+id.substring(0,8)+".apk";

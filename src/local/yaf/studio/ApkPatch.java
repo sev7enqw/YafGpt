@@ -22,6 +22,23 @@ final class ApkPatch {
         }
         return hex(sha.digest());
     }
+    // Check the exact bytes recorded after v2 signing, including every configuration split.
+    static void verifyParts(Workspace w,String id,JSONObject receipt)throws Exception{
+        JSONArray parts=receipt.getJSONArray("parts");
+        JSONObject hashes=receipt.getJSONObject("hashes");
+        require(receipt.optBoolean("signed")&&parts.length()>0&&parts.length()<=64&&
+            parts.length()==hashes.length()&&receipt.getJSONArray("edits").length()>0,
+            "Неполный отчёт сборки.");
+        for(int i=0;i<parts.length();i++){
+            Workspace.check();
+            String path=parts.getString(i);
+            String expected="copies/"+id+"/"+(i==0?"base.apk":"split-"+i+".apk");
+            require(path.equals(expected),"Другой комплект APK.");
+            File file=Workspace.safe(w.root,path).toFile();
+            require(file.isFile()&&hashes.getString(path).equals(sha(file)),
+                "Файлы изменились или удалены.");
+        }
+    }
     private static String fingerprint(byte[] bytes)throws Exception{
         return hex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }

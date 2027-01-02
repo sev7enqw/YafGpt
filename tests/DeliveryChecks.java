@@ -7,6 +7,7 @@ public class DeliveryChecks {
     static class Loop extends AutonomyChecks.Test {
         Loop(String saved,Provider p){super(saved,p);}
         JSONArray schemas()throws Exception{return new JSONArray("[{tools:[{name:outcomes},{name:routes},{name:environment}]}]");}
+        boolean verifyReceipt(String id,String name)throws InterruptedException{return "b1".equals(id)&&name.equals("apk_theme");}
         String invoke(String name,JSONObject args){
             events.add(name);
             if(name.equals("apk_theme"))return "{signed:true,buildId:b1,parts:[base],edits:[background]}";
@@ -34,7 +35,7 @@ public class DeliveryChecks {
         check(loop.status.equals(success?"COMPLETED":"REVIEW"));
         check(success!=answer.contains("Не подтверждено"));
         check(turns[0]==6&&Collections.frequency(loop.events,"download")==1);
-        Delivery saved=new Delivery(new JSONArray(loop.saved));
+        Delivery saved=new Delivery(new JSONArray(loop.saved),loop::verifyReceipt);
         check(saved.reviewed&&!saved.review(last));
     }
     public static void main(String[] args)throws Exception{

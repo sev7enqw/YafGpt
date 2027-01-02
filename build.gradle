@@ -6,8 +6,8 @@ android {
         applicationId 'local.yaf.studio'
         minSdk 29
         targetSdk 35
-        versionCode 45
-        versionName '0.27.0-dev'
+        versionCode 46
+        versionName '0.28.0-dev'
     }
     sourceSets.main {
         manifest.srcFile 'AndroidManifest.xml'
@@ -32,7 +32,7 @@ tasks.register('nativeStudio', Exec) {
 preBuild.dependsOn nativeStudio
 android {
     buildTypes {
-        debug { applicationIdSuffix (project.hasProperty('agentInstall') ? '.dev27' : project.hasProperty('customizerInstall') ? '.dev24' : project.hasProperty('parallelInstall') ? '.dev22' : '.dev') }
+        debug { applicationIdSuffix (project.hasProperty('verifiedInstall') ? '.dev28' : project.hasProperty('agentInstall') ? '.dev27' : project.hasProperty('customizerInstall') ? '.dev24' : project.hasProperty('parallelInstall') ? '.dev22' : '.dev') }
         probe {
             initWith debug
             applicationIdSuffix (project.hasProperty('agentLab') ? '.lab' : '.probe')

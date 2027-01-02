@@ -264,12 +264,19 @@ public class Engine extends Service {
             tools.output=new ArtifactLedger(getNoBackupFilesDir(),job.id).load(id,producer);
         }
         String projectDigest(String target)throws InterruptedException{
-            if(job.budget==null||remote||scoped)return null;
+            if(remote||scoped||job.budget==null&&!target.startsWith("run "))return null;
             guard();
             try{return AgentChecklist.fingerprint(tools.w,target);}
             catch(java.io.IOException invalid){guard();return null;}
         }
+        Delivery.Digest testDigest(){return remote||scoped?null:path->projectDigest("run "+path);}
         boolean verifyReceipt(String id,String name)throws InterruptedException{
+            if(name.matches("apk_style|apk_theme|apk_rebuild")){
+                guard();
+                try{BuildShelf.verified(Engine.this,tools.w,id);return true;}
+                catch(InterruptedException stopped){throw stopped;}
+                catch(Exception invalid){guard();return false;}
+            }
             return new ArtifactLedger(getNoBackupFilesDir(),job.id).verify(id,name,
                 source->getContentResolver().openInputStream(android.net.Uri.parse(source)),this::guard);
         }

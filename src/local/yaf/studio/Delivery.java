@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
-    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder|apk";
+    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder|apk|inspection";
     // Legacy kinds imply one output. Explicit quotas require distinct export receipts.
     static Map<String,Integer> quotas(String value){
         Map<String,Integer> result=new LinkedHashMap<>();
@@ -54,9 +54,20 @@ final class Delivery {
     boolean source,reviewed,blocked;
     static final String REVIEW="Проверка результата YafOS. ";
     interface Verify { boolean valid(String id,String tool)throws InterruptedException; }
-    boolean invalidReceipt;
+    boolean invalidReceipt,inspectedApk,attemptedBuild;
+    final Set<String> failedBuilds=new LinkedHashSet<>();
+    final Set<String> programs=new LinkedHashSet<>(),unchecked=new LinkedHashSet<>();
+    boolean inspectionOnly(){return inspectedApk&&!attemptedBuild&&expected.equals(Collections.singleton("inspection"));}
+    boolean undeclaredInspection(){return inspectedApk&&!attemptedBuild&&expected.isEmpty()&&!done.contains("apk");}
+    interface Digest {String current(String path)throws InterruptedException;}
+    private void require(String kind){expected.add(kind);required.putIfAbsent(kind,1);}
+
     Delivery(JSONArray history)throws JSONException,InterruptedException{this(history,(id,tool)->false);}
-    Delivery(JSONArray history,Verify verify)throws JSONException,InterruptedException{
+    Delivery(JSONArray history,Verify verify)throws JSONException,InterruptedException{this(history,verify,null);}
+    Delivery(JSONArray history,Verify verify,Digest digest)throws JSONException,InterruptedException{
+        Map<String,String> tested=new HashMap<>();
+        boolean testAttempted=false;
+
         int start=history.length()-1;
         while(start>=0&&!"user".equals(history.getJSONObject(start).optString("role")))start--;
         Map<String,JSONObject> pending=new HashMap<>();
@@ -71,6 +82,23 @@ final class Delivery {
             if(call==null)continue;
             JSONObject out=new JSONObject(row.getString("output"));
             String name=call.getString("name"),value=out.optString("result");
+            if(out.optBoolean("notDispatched"))continue;
+            JSONObject args;
+            try{args=new JSONObject(call.getString("arguments"));}catch(JSONException bad){args=new JSONObject();}
+            boolean build=name.matches("apk_style|apk_theme|apk_rebuild");
+            String app=args.optString("app").trim().toLowerCase(Locale.ROOT);
+            if(build){
+                attemptedBuild=true;
+                require("apk");
+                failedBuilds.add(app);
+            }
+            if(name.matches("check_program|run")){
+                String path=args.optString(name.equals("run")?"path":"program");
+                testAttempted=true;
+                tested.remove(path);
+                if(out.optBoolean("ok")&&!path.isEmpty()&&value.startsWith(name.equals("run")?"exit 0 ":"PASS • "))
+                    tested.put(path,out.optString("projectDigest"));
+            }
             if(!out.optBoolean("ok")){
                 String err=out.optString("error").toLowerCase(Locale.ROOT);
                 if(err.contains("withheld")||err.contains("отклон")||err.contains("отмен"))blocked=true;
@@ -85,7 +113,6 @@ final class Delivery {
             if(name.equals("playback")){
                 try{
                     JSONObject reported=new JSONObject(value);
-                    JSONObject args=new JSONObject(call.getString("arguments"));
                     String pkg=args.getString("package");
                     if(!pkg.isEmpty()&&pkg.equals(reported.getString("package"))&&reported.getBoolean("verified")&&
                         new Playback.Command(args.getString("command")).matches(
@@ -113,8 +140,18 @@ final class Delivery {
                     expected.add(goal.getKey());
                     required.merge(goal.getKey(),goal.getValue(),Math::max);
                 }
-            }else if(name.matches("apk_style|apk_theme|apk_rebuild")){
-                if(out.optBoolean("signedBuild"))done.add("apk");
+            }else if(build){
+                String key=out.optString("buildId");
+                if(out.optBoolean("signedBuild")&&!key.isEmpty()&&verify.valid(key,name)){
+                    failedBuilds.remove(app);
+                    done.add("apk");
+                }else invalidReceipt=true;
+            }else if(name.matches("apk_palette|apk_layout|apk_manifest|apk_tree|apk_list|apk_diff")){
+                inspectedApk=true;
+                done.add("inspection");
+            }else if(name.matches("apk_patch|apk_customize|apk_export_build")){
+                // A low-level patch or export has its own output, never a new signed build.
+                inspectedApk=false;
             }else if(name.matches("download|web_download|web_get")){
                 if(value.startsWith("Скачано и проверено • inbox/")){done.add("download");source=true;}
             }else if(name.matches("import_file|fs_stage|import_text|web_save"))source=true;
@@ -132,10 +169,28 @@ final class Delivery {
                 done.add("text");
                 // Applying an already checked program only creates a new output file.
                 if(!name.equals("apply_program"))done.remove("test");
-                if(name.matches("write|patch")&&new JSONObject(call.getString("arguments")).optString("path").matches(".+[.](js|py)"))
+                String path=args.optString(name.matches("write|patch|undo|restore_version")?"path":"destination");
+                tested.remove(path);
+                if(path.matches(".+[.](js|py)")){
+                    programs.add(path);
                     done.add("program");
+                }
             }else if(name.matches("run|py|js|analyze")&&value.startsWith("exit 0 "))done.add("test");
         }
+        if(!failedBuilds.isEmpty())done.remove("apk");
+        if(!programs.isEmpty()&&(expected.contains("test")||testAttempted)){
+            require("test");
+            for(String file:programs)if(!tested.containsKey(file))unchecked.add(file);
+        }
+        if(digest!=null)for(Map.Entry<String,String> test:tested.entrySet()){
+            String file=test.getKey();
+            if(file.matches(".+[.](js|py)")&&(test.getValue().isEmpty()||!test.getValue().equals(digest.current(file))))
+                unchecked.add(file);
+        }
+        if(!unchecked.isEmpty()){
+            require("test");
+            done.remove("test");
+        }else if(!tested.isEmpty())done.add("test");
     }
     Set<String> missing(){
         Set<String> missing=new LinkedHashSet<>();
@@ -145,18 +200,20 @@ final class Delivery {
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
-        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке","подписанная сборка APK"};
+        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке","подписанная сборка APK","анализ APK"};
         for(String kind:missing()){
             int need=required.get(kind);
             labels.add(names[kinds.indexOf(kind)]+(need>1?" ("+earned(kind)+"/"+need+")":""));
         }
+        if(!unchecked.isEmpty())labels.add("текущая версия "+unchecked);
+        if(!failedBuilds.isEmpty())labels.add("приложение "+failedBuilds);
         return String.join(", ",labels);
     }
     boolean downloadOnly(){
         return expected.isEmpty()&&done.equals(Collections.singleton("download"));
     }
     boolean review(String last){
-        return !blocked&&!reviewed&&(!missing().isEmpty()||downloadOnly()||source&&expected.isEmpty()&&last.matches(
+        return !blocked&&!reviewed&&(!missing().isEmpty()||undeclaredInspection()||downloadOnly()||source&&expected.isEmpty()&&last.matches(
             "download|web_download|web_get|import_file|import_text|web_save|fs_stage|tree|file_info|routes|handlers|inspect|apps|app_support|app_routes|environment|read|fs_list"));
     }
     static int[][] cuts(String ranges,int count){

@@ -1,4 +1,4 @@
-# YafGpt Studio 0.27.0-dev
+# YafGpt Studio 0.28.0-dev
 
 ## Самостоятельная проверка программ
 

@@ -30,5 +30,32 @@ public class ThemeSetChecks {
             }
             ApkSeal.sign(tmp,new File(dir,part+"-signed.apk"),key,cert);
         }
+
+        Workspace workspace=new Workspace(dir,"Signed");
+        File folder=workspace.root.resolve("copies/test").toFile();
+        if(!folder.mkdirs())throw new AssertionError();
+        JSONArray parts=new JSONArray();
+        JSONObject hashes=new JSONObject();
+        for(String name:new String[]{"base","en"}){
+            String path="copies/test/"+(name.equals("base")?"base.apk":"split-1.apk");
+            java.nio.file.Files.copy(new File(dir,name+"-signed.apk").toPath(),workspace.root.resolve(path));
+            parts.put(path);
+            hashes.put(path,ApkPatch.sha(workspace.root.resolve(path).toFile()));
+        }
+        JSONObject receipt=new JSONObject().put("signed",true).put("parts",parts).put("hashes",hashes)
+            .put("edits",new JSONArray().put("surface_test"));
+        ApkPatch.verifyParts(workspace,"test",receipt);
+        File split=workspace.root.resolve(parts.getString(1)).toFile();
+        try(FileOutputStream appended=new FileOutputStream(split,true)){appended.write(1);}
+        reject(workspace,receipt);
+        if(!split.delete())throw new AssertionError();
+        reject(workspace,receipt);
+        parts.put(1,parts.getString(0));
+        reject(workspace,receipt);
+        System.out.println("PASS checked signed parts, modified, deleted and duplicate split rejected");
+    }
+    static void reject(Workspace w,JSONObject receipt)throws Exception{
+        try{ApkPatch.verifyParts(w,"test",receipt);throw new AssertionError("incorrect receipt");}
+        catch(IOException expected){}
     }
 }
