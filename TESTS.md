@@ -1,3 +1,30 @@
+# 0.35.0-dev · 53 · фоновые действия
+
+Команды из корня проекта в среде Linux с JDK 21, SDK 35 и NDK r27c
+
+```bash
+bash tests/loop.sh
+bash tests/check.sh
+python3 tests/schema.py
+python3 tests/recovery.py
+./gradlew -PagentLab assembleProbe assembleRelease
+# После подписания release снаружи репозитория
+python3 tests/release.py out/Studio.apk ../shared/Studio-0.34.0.apk
+TEST_APK=out/Studio.apk bash tests/native.sh
+```
+
+DeviceChecks на JVM перебирает 256 сочетаний прав, проверяет переход на конкретный элемент очереди и отказ при ошибке, повторное чтение календаря перед записью, занятые интервалы, перевод часов, изменение прав, отсутствие подтверждения, сохранение отказа при возобновлении и статус после одного каталога. Это проверки на тестовых реализациях, без реального аккаунта.
+
+Для отдельного чистого эмулятора API 29 x86_64 без аккаунтов и личных данных. Только тестовая версия .lab содержит Probe. В этом сценарии создаётся собственная локальная медиасессия и временный календарь. Подтверждение записи синтетическое. После проверки временный календарь удаляется.
+
+```bash
+adb install --no-incremental -r build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell pm grant local.yaf.studio.lab android.permission.READ_CALENDAR
+adb shell pm grant local.yaf.studio.lab android.permission.WRITE_CALENDAR
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite device
+adb logcat -s YafTest AndroidRuntime
+```
+
 # 0.34.0-dev · 52 · продолжение чата
 
 На Linux выполнены bash tests/loop.sh, bash tests/check.sh, python3 tests/schema.py, python3 tests/recovery.py, сборка Gradle -PagentLab assembleProbe assembleRelease, проверка подписанного APK через python3 tests/release.py out/Studio.apk с предыдущим APK вторым аргументом и TEST_APK=out/Studio.apk bash tests/native.sh.

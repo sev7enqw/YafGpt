@@ -289,6 +289,7 @@ public class Engine extends Service {
         }
         Delivery.Digest testDigest(){return remote||scoped?null:path->projectDigest("run "+path);}
         boolean verifyReceipt(String id,String name)throws InterruptedException{
+            if(name.equals("calendar_add"))return CalendarAccess.verify(Engine.this,id);
             if(name.matches("apk_style|apk_theme|apk_rebuild")){
                 guard();
                 try{BuildShelf.verified(Engine.this,tools.w,id);return true;}
@@ -323,6 +324,10 @@ public class Engine extends Service {
             if(name.equals("view_image"))return tools.image!=null;
             broker.scope();
             boolean projectOnly=(job.budget!=null&&name.equals("milestones"))||tools.projectObservation&&name.matches("fs_list|fs_run|yaf")||job.scope.isEmpty()&&name.matches("list|find|note|unpack|archive_info");
+            if(name.matches("calendar_busy|calendar_add")&&!remote&&prefs.getInt("policy",1)==2&&
+                prefs.getBoolean("allow/projectContext",false)&&new JSONObject(value).optBoolean("ok")&&
+                tools.calendarPin.equals(prefs.getString(CalendarAccess.key(job.project),""))&&!tools.calendarPin.isEmpty()
+                &&checkSelfPermission(CalendarAccess.READ)==0)return true;
             if(name.matches("player|playback")){
                 JSONObject response=new JSONObject(value);
                 if(response.optBoolean("ok")&&PlayerAccess.mayShare(Engine.this,

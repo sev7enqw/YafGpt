@@ -342,6 +342,9 @@ final class ChatSurface {
             case "pin_shortcut":return "Ярлык приложения";
             case "theme_info":return "Ресурсы APK";
             case "theme_copy":return "Сборка копии APK";
+            case "device_actions":return "Проверка фоновых действий";
+            case "calendar_busy":return "Проверка занятости";
+            case "calendar_add":return "Запись и проверка события";
             case "player":return "Состояние плеера";
             case "playback":return "Управление воспроизведением";
             case "provider_export":case "fs_send":return "Передача и проверка копии";

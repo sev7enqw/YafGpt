@@ -7,7 +7,7 @@ final class ToolRegistry {
     final Engine e;
     final Workspace w;
     WebTools web;
-    String image;
+    String image,calendarPin="";
     ArtifactLedger.Entry output;
     final Set<String> mediaLinks=new HashSet<>();
     PhoneDisk disk;
@@ -25,6 +25,7 @@ final class ToolRegistry {
         add("handlers","mime");add("programs");add("apply_program","program","paths","destination");
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
+            add("device_actions");add("calendar_busy","start","end");add("calendar_add","start","end","title");
             add("theme_info","path","query");add("theme_copy","path","changes");add("pin_shortcut","label","title","color");
             add("probe_runtime","runtime");
             add("check_program","program","filename","sample","expected");
@@ -153,7 +154,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("theme_info|scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("device_actions|calendar_busy|theme_info|scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -185,6 +186,35 @@ final class ToolRegistry {
         if(e.prefs.getInt("policy",1)==0&&mutates(name))throw new Cloud.Issue("Только чтение.");
         if(e.remote&&name.matches("handlers|programs|apply_program|import_file|export_file"))throw new Cloud.Issue("Только на телефоне.");
         if(e.remote&&name.matches("player|playback|fs_send|provider_export|cut_movie|compute|filter|outcomes|routes|app_routes|photo_filter|slideshow"))throw new Cloud.Issue("Только локальный проект.");
+        if(name.equals("device_actions")){
+            e.broker.approve("Проверить фоновые возможности телефона","Без имён приложений, файлов и календарей",false,false);
+            JSONObject env=environment();
+            int mode=e.prefs.getInt("policy",1);
+            boolean auto=mode==2&&e.prefs.getBoolean("allow/projectContext",false);
+            CalendarAccess.Target calendar=null;
+            try{calendar=CalendarAccess.selected(e);}catch(Exception unavailable){e.guard();}
+            String player=PlayerAccess.available(e);
+            JSONArray actions=BridgeCatalog.device(mode!=0,env.getBoolean("externalReadGrant"),
+                env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
+                !player.isEmpty(),PlayerAccess.mayShare(e,player),calendar!=null,CalendarAccess.writable(e,calendar),
+                auto,!"none".equals(env.getString("photoPermission")));
+            for(int i=0;i<actions.length();i++){
+                JSONObject route=actions.getJSONObject(i);
+                String tool=route.getString("tool");
+                if(!tools.containsKey(tool))throw new Cloud.Issue("Недоступный инструмент каталога.");
+                route.put("parameters",new JSONArray(Arrays.asList(tools.get(tool))));
+            }
+            return new JSONObject().put("now",java.time.ZonedDateTime.now().withNano(0).toString())
+                .put("mode",env.getString("mode")).put("background",actions)
+                .put("scope","Recheck before dispatch. No implicit UI or cloud sync. auto=false may require approval.").toString();
+        }
+        if(name.matches("calendar_busy|calendar_add")){
+            e.broker.scope();
+            calendarPin=e.prefs.getString(CalendarAccess.key(e.job.project),"");
+            e.record("Инструмент • "+name+" • "+UUID.randomUUID());
+            e.state(name.equals("calendar_add")?"Проверяю запись календаря":"Проверяю занятость");
+            return CalendarAccess.invoke(e,a,name.equals("calendar_add"));
+        }
         if(name.equals("view_image")){
             if(e.remote||!e.prefs.contains("oauth")||e.job.request.trim().startsWith("/"))
                 throw new Cloud.Issue("Только локальный чат с GPT.");
@@ -472,7 +502,7 @@ final class ToolRegistry {
                 boolean disclose=PlayerAccess.mayShare(e,pkg);
                 JSONArray routes=BridgeCatalog.routes(mode!=0,owned,env.getBoolean("externalReadGrant"),
                     env.getBoolean("externalWriteGrant"),AutoPolicy.folder(mode,e.remote,e.job.scope,e.prefs.getString("allow/outputTree","")),
-                    disclose,disclose);
+                    disclose&&pkg.equals(PlayerAccess.available(e)),disclose);
                 return new JSONObject().put("package",pkg).put("version",info.versionName)
                     .put("versionStamp",ProjectMemory.stamp(info)).put("backgroundRoutes",routes)
                     .put("connectedFolderOwnedByApp",owned)

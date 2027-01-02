@@ -9,7 +9,7 @@ final class BridgeHistory {
     static final String COPIES="fs_send|provider_export";
     final Set<String> copied=new HashSet<>(),refused=new HashSet<>();
     String latest="",producer="";
-    boolean blockedCopy,blockedPlayer,unconfirmed;
+    boolean blockedCopy,blockedPlayer,blockedCalendar,unconfirmed;
     static String source(String name,JSONObject args){
         String path=args.optString("path");
         if(name.equals("provider_export"))return path.equals("@last")?"/result":"/work/"+path;
@@ -54,6 +54,14 @@ final class BridgeHistory {
                 catch(JSONException invalid){blockedCopy=true;}
                 if(!ok)blockedCopy=unconfirmed=true;
             }
+            if(name.matches("calendar_busy|calendar_add")&&!ok){
+                String error=out.optString("error").toLowerCase(Locale.ROOT);
+                if(error.contains("отклон")||error.contains("отмен")||error.contains("withheld")){
+                    refused.add("calendar_busy");
+                    blockedCalendar=unconfirmed=true;
+                }
+            }
+            if(name.equals("calendar_add")&&!ok)blockedCalendar=unconfirmed=true;
             if(name.equals("playback")&&!ok)blockedPlayer=unconfirmed=true;
             if(ok&&AgentOrchestrator.handoff(name))unconfirmed=true;
         }

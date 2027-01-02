@@ -5,7 +5,7 @@ import java.util.*;
 
 /** Only paired dispatch records count. A model reply, document or UI launch never closes a goal. */
 final class Delivery {
-    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder|apk|inspection";
+    static final String KINDS="download|text|image|pdf|archive|extract|program|test|tool|video|soundtrack|playback|folder|apk|inspection|event";
     // Legacy kinds imply one output. Explicit quotas require distinct export receipts.
     static Map<String,Integer> quotas(String value){
         Map<String,Integer> result=new LinkedHashMap<>();
@@ -85,6 +85,7 @@ final class Delivery {
             if(out.optBoolean("notDispatched"))continue;
             JSONObject args;
             try{args=new JSONObject(call.getString("arguments"));}catch(JSONException bad){args=new JSONObject();}
+            if(name.equals("calendar_add"))require("event");
             if(name.equals("theme_copy")){
                 attemptedBuild=true;
                 require("apk");
@@ -126,13 +127,20 @@ final class Delivery {
                 else confirmed("folder",key);
                 continue;
             }
+            if(name.equals("calendar_add")){
+                String token=out.optString("receipt");
+                if(token.isEmpty()||!verify.valid(token,name))invalidReceipt=true;
+                else confirmed("event",token);
+                continue;
+            }
             if(name.equals("playback")){
                 try{
                     JSONObject reported=new JSONObject(value);
                     String pkg=args.getString("package");
-                    if(!pkg.isEmpty()&&pkg.equals(reported.getString("package"))&&reported.getBoolean("verified")&&
-                        new Playback.Command(args.getString("command")).matches(
-                            new Playback.State(reported.getString("state"),reported.getLong("reportedPositionMs"),0)))
+                    Playback.Command command=new Playback.Command(args.getString("command"));
+                    boolean matched=command.queue()?reported.getBoolean("sent")&&args.getString("command").equals(reported.optString("verifiedCommand")):
+                        command.matches(new Playback.State(reported.getString("state"),reported.getLong("reportedPositionMs"),0));
+                    if(!pkg.isEmpty()&&pkg.equals(reported.getString("package"))&&reported.getBoolean("verified")&&matched)
                         done.add("playback");
                     else invalidReceipt=true;
                 }catch(JSONException|IllegalArgumentException ex){invalidReceipt=true;}
@@ -216,7 +224,7 @@ final class Delivery {
     String missingLabels(){
         List<String> labels=new ArrayList<>();
         List<String> kinds=Arrays.asList(KINDS.split("[|]"));
-        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке","подписанная сборка APK","анализ APK"};
+        String[] names={"загрузка","текст","изображение","PDF","архив","распаковка","программа","запуск","регистрация утилиты","видео","аудиодорожка","управление плеером","проверенная копия в папке","подписанная сборка APK","анализ APK","событие календаря"};
         for(String kind:missing()){
             int need=required.get(kind);
             labels.add(names[kinds.indexOf(kind)]+(need>1?" ("+earned(kind)+"/"+need+")":""));
@@ -259,6 +267,9 @@ final class Delivery {
     }
     static String description(String tool){
         switch(tool){
+            case "device_actions":return "Текущие фоновые маршруты Android, разрешения, проверка и запасные варианты. Обнови при изменении доступа.";
+            case "calendar_busy":return "Занятые интервалы одного календаря без названий. start и end местные YYYY-MM-DDTHH:mm до недели.";
+            case "calendar_add":return "Создать одно событие с согласия, проверить чтением. start и end местные YYYY-MM-DDTHH:mm, до 24 ч, title до 120 знаков.";
             case "scene_page":return "Искать по содержанию страницы фото YYYY-MM. Согласие на миниатюры отдельно. Возвращает совпадения с путями и next, начинай с 0.";
             case "probe_runtime":return "Проверь на устройстве доступность модулей MicroPython или встроенных объектов QuickJS. runtime строго MicroPython или QuickJS.";
             case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";

@@ -29,4 +29,30 @@ final class BridgeCatalog {
         }
         return list;
     }
+    // Inventory contains no package, account, song, calendar name or URI.
+    static JSONArray device(boolean writable,boolean readTree,boolean writeTree,boolean autoFolder,
+                            boolean session,boolean autoSession,boolean calendar,boolean calendarWrite,
+                            boolean autoCalendar,boolean gallery)throws JSONException{
+        JSONArray list=routes(writable,true,readTree,writeTree,autoFolder,true,autoSession);
+        for(int i=0;i<list.length();i++){
+            JSONObject row=list.getJSONObject(i);
+            boolean media=row.getString("tool").matches("player|playback");
+            if(media&&!session)row.put("eligible",false).put("auto",false);
+            row.put("access",media?"selected active local MediaSession":"persisted SAF grant")
+                .put("cost",media?"session IPC":"file size").put("fallback",media?"connect a local player":"workspace");
+        }
+        list.put(route("calendar_busy","local start,end","merged intervals","CalendarContract.Instances",
+            "one selected calendar",calendar,autoCalendar).put("cost","up to one week")
+            .put("access","READ_CALENDAR").put("fallback","connect calendar"));
+        list.put(route("calendar_add","local start,end,title","single event","read same row, calendar, title and times",
+            "one selected calendar, explicit approval",writable&&calendar&&calendarWrite,false)
+            .put("cost","one insert").put("access","READ_CALENDAR + WRITE_CALENDAR").put("fallback","draft only"));
+        list.put(route("photos","YYYY-MM","photo matches","MediaStore query","granted subset",gallery,false)
+            .put("cost","metadata").put("access","photo permission").put("fallback","attachments"));
+        list.put(route("routes","workspace paths separated by |","candidate tools","verify their outputs separately",
+            "local project",true,false).put("cost","metadata").put("access","workspace").put("fallback","programs"));
+        list.put(route("app_routes","label or package","per-app routes","PackageManager and current grants",
+            "visible apps",true,false).put("cost","package lookup").put("access","app info").put("fallback","routes"));
+        return list;
+    }
 }

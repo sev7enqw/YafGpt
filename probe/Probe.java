@@ -1,11 +1,14 @@
 package local.yaf.studio;
 
 import android.app.Activity;
+import android.media.session.*;
 import android.content.*;
 import android.database.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
+import android.provider.CalendarContract;
+import android.provider.CalendarContract.Calendars;
 import android.util.Log;
 import java.io.*;
 import org.json.*;
@@ -422,12 +425,107 @@ public class Probe extends Activity {
             Log.i("YafTest","Removed test pictures");
         }
     }
+    // Android provider integration, only on an empty offline emulator. Synthetic calendar only.
+    static final class CalendarLab extends Engine {
+        CalendarLab(Context c){attachBaseContext(c);}
+        @Override void guard()throws InterruptedException{if(Thread.currentThread().isInterrupted())throw new InterruptedException();}
+        @Override String waitFor(String text,boolean consent,String raw)throws Exception{
+            if(!consent||!text.contains("StudioSynthetic")||!text.contains("Test fixture"))throw new IOException("unexpected prompt");
+            return "once";
+        }
+    }
+    void queueFixture()throws Exception{
+        MediaSession session=ui(()->new MediaSession(this,"Studio queue test"));
+        try{
+            java.util.List<MediaSession.QueueItem> items=new java.util.ArrayList<>();
+            for(long id:new long[]{11,17,19})items.add(new MediaSession.QueueItem(
+                new android.media.MediaDescription.Builder().setMediaId(Long.toString(id)).build(),id));
+            session.setQueue(items);
+            MediaSession.Callback callback=new MediaSession.Callback(){
+                @Override public void onSkipToQueueItem(long id){
+                    session.setPlaybackState(new PlaybackState.Builder().setActiveQueueItemId(id)
+                        .setActions(PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)
+                        .setState(PlaybackState.STATE_PAUSED,0,0f).build());
+                }
+            };
+            session.setCallback(callback,new Handler(Looper.getMainLooper()));
+            callback.onSkipToQueueItem(17);
+            MediaController media=session.getController();
+            Playback.Port port=new Playback.Port(){
+                public Playback.State read()throws Exception{return PlayerAccess.read(media);}
+                public void dispatch(int action,long item){media.getTransportControls().skipToQueueItem(item);}
+                public void waitForUpdate()throws Exception{Thread.sleep(150);}
+            };
+            if(Playback.execute(new Playback.Command("next"),port).state.active!=19||
+               Playback.execute(new Playback.Command("previous"),port).state.active!=17)
+                throw new IOException("wrong Android queue item");
+            Log.i("YafTest","PASS Android MediaSession queue 17 -> 19 -> 17 (lab session)");
+        }finally{session.release();}
+    }
+    void deviceTest()throws Exception{
+        if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu")||Engine.live!=null||
+            getSharedPreferences("studio",0).contains("oauth"))throw new IOException("offline emulator only");
+        Engine e=ui(()->new CalendarLab(this));
+        e.prefs=getSharedPreferences("calendar-test",0);
+        e.prefs.edit().clear().putString("project","DeviceTest").putInt("policy",2).commit();
+        e.broker=new CapabilityBroker(e);
+        e.store=TaskStore.get(this);
+        try(MatrixCursor task=new MatrixCursor("id,request,project,scope,model,source,checkpoint,work,thread".split(","))){
+            task.addRow(new Object[]{-35L,"device","DeviceTest","","offline","",null,"",""});
+            task.moveToFirst();
+            e.job=new TaskStore.Job(task);
+        }
+        ToolRegistry tools=new ToolRegistry(e);
+        JSONArray actions=new JSONObject(tools.invoke("device_actions",new JSONObject())).getJSONArray("background");
+        if(actions.length()!=10)throw new IOException("missing routes");
+        for(int i=0;i<actions.length();i++){
+            JSONObject row=actions.getJSONObject(i);
+            if(row.getString("tool").startsWith("calendar")&&row.getBoolean("eligible"))throw new IOException("unexpected access");
+        }
+        Log.i("YafTest","PASS Android device_actions without a calendar connection");
+        queueFixture();
+        if(checkSelfPermission(CalendarAccess.WRITE)!=0||checkSelfPermission(CalendarAccess.READ)!=0){
+            Log.i("YafTest","SKIP calendar provider, needs lab grants");return;
+        }
+        ContentResolver cr=getContentResolver();
+        String owner="fixture-"+java.util.UUID.randomUUID();
+        Uri base=Calendars.CONTENT_URI.buildUpon().appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER,"true")
+            .appendQueryParameter(Calendars.ACCOUNT_NAME,owner).appendQueryParameter(Calendars.ACCOUNT_TYPE,CalendarContract.ACCOUNT_TYPE_LOCAL).build();
+        ContentValues v=new ContentValues();
+        v.put(Calendars.ACCOUNT_NAME,owner);v.put(Calendars.ACCOUNT_TYPE,CalendarContract.ACCOUNT_TYPE_LOCAL);
+        v.put(Calendars.OWNER_ACCOUNT,owner);v.put(Calendars.NAME,owner);v.put(Calendars.CALENDAR_DISPLAY_NAME,"StudioSynthetic");
+        v.put(Calendars.CALENDAR_ACCESS_LEVEL,Calendars.CAL_ACCESS_OWNER);
+        v.put(Calendars.VISIBLE,1);v.put(Calendars.SYNC_EVENTS,1);v.put(Calendars.CALENDAR_COLOR,0xff336699);
+        Uri item=cr.insert(base,v);
+        if(item==null)throw new IOException("insert fixture");
+        long id=ContentUris.parseId(item);
+        try{
+            for(CalendarAccess.Target t:CalendarAccess.targets(this))if(t.id==id&&t.label.contains(owner))
+                e.prefs.edit().putString(CalendarAccess.key(e.job.project),t.pin).commit();
+            JSONObject range=new JSONObject().put("start","2028-04-04T12:00").put("end","2028-04-04T13:00");
+            JSONObject add=new JSONObject(range.toString()).put("title","Test fixture");
+            if(new JSONObject(tools.invoke("calendar_busy",range)).getJSONArray("busy").length()!=0)throw new IOException("before");
+            if(!new JSONObject(tools.invoke("calendar_add",add)).getBoolean("verified")||
+                !CalendarAccess.verify(e,e.receipt))throw new IOException("receipt");
+            if(new JSONObject(tools.invoke("calendar_busy",range)).getJSONArray("busy").length()!=1)throw new IOException("after");
+            try{tools.invoke("calendar_add",add);throw new IOException("duplicate");}
+            catch(Cloud.Issue expected){if(!expected.getMessage().contains("занят"))throw expected;}
+            e.prefs.edit().remove(CalendarAccess.key(e.job.project)).commit();
+            if(CalendarAccess.verify(e,e.receipt))throw new IOException("revoked");
+            Log.i("YafTest","PASS Android CalendarContract insert, busy, duplicate and disconnect (scripted approval)");
+        }finally{
+            e.prefs.edit().clear().commit();
+            if(cr.delete(ContentUris.withAppendedId(base,id),null,null)!=1)throw new IOException("cleanup");
+            Log.i("YafTest","PASS synthetic calendar removed");
+        }
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("device".equals(getIntent().getStringExtra("suite"))){deviceTest();return;}
                 if("runtime".equals(getIntent().getStringExtra("suite"))){
                     if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu"))throw new IOException();
                     for(boolean py:new boolean[]{false,true}){

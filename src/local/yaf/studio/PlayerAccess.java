@@ -117,7 +117,12 @@ public final class PlayerAccess extends NotificationListenerService {
         if(match==null)throw new Cloud.Issue("У выбранного плеера нет активной локальной медиасессии.");
         return match;
     }
-    private static Playback.State read(MediaController c)throws Cloud.Issue{
+    static String available(Engine e)throws InterruptedException{
+        try{return find(e).getPackageName();}
+        catch(InterruptedException stopped){throw stopped;}
+        catch(Exception unavailable){return "";}
+    }
+    static Playback.State read(MediaController c)throws Cloud.Issue{
         PlaybackState s=c.getPlaybackState();
         if(s==null)throw new Cloud.Issue("Медиасессия закрылась.");
         long a=s.getActions();
@@ -125,7 +130,15 @@ public final class PlayerAccess extends NotificationListenerService {
             ((a&PlaybackState.ACTION_PAUSE)!=0?Playback.PAUSE:0)|
             ((a&PlaybackState.ACTION_SEEK_TO)!=0?Playback.SEEK:0);
         String state=s.getState()==PlaybackState.STATE_PLAYING?"playing":s.getState()==PlaybackState.STATE_PAUSED?"paused":"other";
-        return new Playback.State(state,s.getPosition(),flags);
+        long[] ids=null;
+        if((a&PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)!=0){
+            List<MediaSession.QueueItem> queue=c.getQueue();
+            if(queue!=null&&queue.size()<=1000){
+                ids=new long[queue.size()];
+                for(int i=0;i<ids.length;i++)ids[i]=queue.get(i)==null?-1:queue.get(i).getQueueId();
+            }
+        }
+        return new Playback.State(state,s.getPosition(),flags,s.getActiveQueueItemId(),ids);
     }
     static String invoke(Engine e,String pkg,String action)throws Exception{
         if(e.remote||!e.job.work.isEmpty())throw new Cloud.Issue("Только локальный проект.");
@@ -147,11 +160,18 @@ public final class PlayerAccess extends NotificationListenerService {
                     }
                     public Playback.State read()throws Exception{return PlayerAccess.read(current());}
                     public void dispatch(int what,long ms)throws Exception{
-                        MediaController.TransportControls controls=current().getTransportControls();
+                        MediaController live=current();
+                        if(cmd.queue()){
+                            Playback.State now=PlayerAccess.read(live);
+                            if((what==Playback.NEXT?now.next:now.previous)!=ms)
+                                throw new Cloud.Issue("Очередь уже изменилась.");
+                        }
+                        MediaController.TransportControls controls=live.getTransportControls();
                         e.store.begin(e.job.id,"playback "+pkg+" "+action);
                         e.guard();
                         if(what==Playback.PLAY)controls.play();
                         else if(what==Playback.PAUSE)controls.pause();
+                        else if(cmd.queue())controls.skipToQueueItem(ms);
                         else controls.seekTo(ms);
                     }
                     public void waitForUpdate()throws Exception{Thread.sleep(150);e.guard();}
@@ -161,9 +181,12 @@ public final class PlayerAccess extends NotificationListenerService {
             JSONArray controls=new JSONArray();
             if((state.capabilities&Playback.PLAY)!=0)controls.put("play");
             if((state.capabilities&Playback.PAUSE)!=0)controls.put("pause");
+            if((state.capabilities&Playback.NEXT)!=0)controls.put("next");
+            if((state.capabilities&Playback.PREVIOUS)!=0)controls.put("previous");
             if((state.capabilities&Playback.SEEK)!=0&&state.position>=0)controls.put("seek SECONDS");
             return new JSONObject().put("package",target.getPackageName()).put("state",state.state)
-                .put("reportedPositionMs",state.position).put("controls",controls).put("sent",sent).put("verified",write).toString();
+                .put("reportedPositionMs",state.position).put("controls",controls).put("sent",sent).put("verified",write)
+                .put("verifiedCommand",action).toString();
         }catch(SecurityException|PackageManager.NameNotFoundException ex){throw new Cloud.Issue("Нет доступа к локальному плееру. Проверь подключение.");}
         catch(Cloud.Issue ex){throw ex;}
         catch(java.io.IOException ex){throw new Cloud.Issue(ex.getMessage());}

@@ -247,6 +247,7 @@ public class Desk extends Activity {
  folder=button(pages[1],"",v->{if(!locked())startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(1|2|64|128),41);});
  askBox=panel(false);askBox.setBackground(fill(CARD));askBox.setPadding(dp(10),dp(10),dp(10),dp(10));add(body,askBox);
  askBox.setVisibility(View.GONE);
+ button(pages[4],"Календарь · фоновая работа",v->CalendarAccess.configure(this));
  button(pages[4],"Медиасессии · фоновое управление",v->PlayerAccess.configure(this));
  button(pages[4],"Приложения и диагностика",v->appChooser());
  LinearLayout apps=row(pages[4]);
@@ -621,6 +622,13 @@ public class Desk extends Activity {
             });
         }catch(android.database.SQLException ignored){runOnUiThread(()->toast("Журнал задач недоступен"));}
     },"studio-recover").start();
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] names,int[] results){
+    super.onRequestPermissionsResult(code,names,results);
+    if(code==74){
+        if(checkSelfPermission(CalendarAccess.READ)==0)CalendarAccess.choose(this,prefs.getString("project","Studio"));
+        else toast("Нет доступа к календарю");
+    }
  }
  protected void onResume(){super.onResume();visible=this;recoverWhenVisible();shown="!";if(checkSelfPermission(Photos.permissions()[0])!=0&&(Build.VERSION.SDK_INT<34||checkSelfPermission(Photos.PART)!=0))Photos.results=Collections.emptyList();update.run();}
  protected void onPause(){
