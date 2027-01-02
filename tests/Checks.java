@@ -9,6 +9,22 @@ public class Checks {
         checks++;
     }
     public static void main(String[] args){
+        int pages=0,seen=0,found=-1;
+        for(int start=0;start!=-1;start=Protocol.photoCursor(0,start,Math.min(12,50-start),50)){
+            for(int i=start;i<Math.min(50,start+Protocol.PHOTO_PAGE);i++){
+                if(i==36)found=pages;
+                check(i==seen++);
+            }
+            pages++;
+        }
+        check(pages==5&&seen==50&&found==3);
+        check(Protocol.photoCursor(0,0,0,0)==-1);
+        check(Protocol.photoCursor(12,0,0,50)==12);
+        check(Protocol.photoCursor(7,0,48,50)==55);
+        check(Protocol.photoCursor(7,48,2,50)==-1);
+        for(String bad:new String[]{"-1","1.5","1234567890",""})try{Protocol.photoOffset(bad);throw new AssertionError();}
+            catch(IllegalArgumentException expected){}
+
         java.util.Map<String,String> apps=new java.util.HashMap<>();
         apps.put("org.example.one","My Notes");
         for(String text:new String[]{"Перекрась иконку My Notes в синий","Открой Notes","Скачай https://example.org/a","прочитай сайт https://example.org/","/help"})

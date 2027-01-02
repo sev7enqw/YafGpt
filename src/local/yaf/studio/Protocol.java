@@ -16,6 +16,20 @@ final class Protocol {
             return local.atZone(source).toInstant().toEpochMilli();
         }catch(DateTimeException invalid){return -1;}
     }
+    static final int PHOTO_PAGE=12;
+    static int photoOffset(String value){
+        if(!value.matches("0|[1-9][0-9]{0,8}"))throw new IllegalArgumentException();
+        return Integer.parseInt(value);
+    }
+    static int photoCursor(int indexed,int skip,int checked,int available){
+        if(indexed<0||skip<0||checked<0||checked>48||available<0||skip>available-checked)
+            throw new IllegalArgumentException();
+        return skip+checked==available?-1:Math.addExact(indexed,skip+checked);
+    }
+    static int photoNext(int start,int count){
+        if(start<0||start>count)throw new IllegalArgumentException();
+        return count-start>PHOTO_PAGE?start+PHOTO_PAGE:-1;
+    }
     static long[] month(String arg,ZoneId zone){
         try{
             YearMonth month=YearMonth.parse(arg);

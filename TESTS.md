@@ -1,3 +1,20 @@
+# 0.30.0-dev · 48
+
+Сборка для пользователя использует -PverifiedInstall. В тестовой среде применены готовые библиотеки JNI проекта, для Python на компьютере использован tests/python.sh --built. Проверки tests/check.sh, tests/loop.sh, tests/native.sh, tests/python.sh, tests/apk.sh, tests/palette.sh, tests/schema.py и tests/recovery.py прошли. Выполнены assembleDebug, assembleRelease и assembleProbe. Последняя сборка только для эмулятора.
+
+Проверка MediaStore на отдельном эмуляторе API 29 x86_64 без учётной записи, с разрешением чтения фото
+
+```bash
+./gradlew -PagentLab assembleProbe
+adb install -g build/outputs/apk/probe/YafGptStudio-probe.apk
+adb shell am start -n local.yaf.studio.lab/local.yaf.studio.Probe --es suite pages
+adb logcat -s YafTest
+```
+
+В тесте создаются 50 временных JPEG за апрель 2017 года. Эмулятор должен быть без других фотографий за этот месяц. Используются PhoneDisk.list и Photos.find. Тест удаляет только добавленные им фотографии. Распознавание объектов моделью, ограниченный доступ Android 14 и работа на физическом телефоне в тест не входят.
+
+Итог на Android 10 x86_64. Все 50 JPEG имели дату в EXIF при пустой дате в MediaStore. Проверены пять страниц по 12, 12, 12, 12 и 2 записи, порядок, чтение предыдущей ссылки и очистка временных файлов. Ранний прогон выявил пропуск после первых 48 JPEG. В исправленной версии лимит 48 относится к одной странице сканирования.
+
 
 # 0.29.0-dev · 47
 DiagnosticChecks в tests/loop.sh проверяет два хода с тестовым провайдером, ответ без вызова, чужой инструмент, неверные аргументы и неверную сумму. Проверка с настоящим аккаунтом доступна из настроек, в среде разработки не выполнялась.

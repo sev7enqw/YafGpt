@@ -67,19 +67,21 @@ final class PhoneDisk {
             }
             case "photos":{
                 if(path.relative.isEmpty())return roots()+"\nУкажи /photos/YYYY-MM";
-                if(!path.relative.matches("[0-9]{4}-(0[1-9]|1[0-2])")||offset!=0)throw new IOException("month");
-                pictures.clear();
-                String status=Photos.find(e,path.relative);
-                StringBuilder rows=new StringBuilder(status);
-                for(Photos.Card card:Photos.results){
-                    String key=path.relative+"/"+UUID.randomUUID();
-                    pictures.put(key,card);
-                    rows.append("\n/photos/").append(key).append(" • ").append(AppFacts.clean(card.label));
-                }
-                return rows.toString();
+                return photoRows(path.relative,Photos.find(e,path.relative,offset));
             }
             default:throw new IOException("mount");
         }
+    }
+    String photoRows(String month,String status){
+        StringBuilder rows=new StringBuilder(status);
+        for(Photos.Card card:Photos.results){
+            String key=month+"/"+UUID.randomUUID();
+            // Keep handles from earlier pages within this task, never retain their bitmaps.
+            pictures.put(key,new Photos.Card(card.uri,null,card.label));
+            while(pictures.size()>600)pictures.remove(pictures.keySet().iterator().next());
+            rows.append("\n/photos/").append(key).append(" • ").append(AppFacts.clean(card.label));
+        }
+        return rows.toString();
     }
     String stage(String raw,String id)throws Exception{
         VirtualDisk.Path p=new VirtualDisk.Path(raw);
@@ -140,7 +142,8 @@ final class PhoneDisk {
             projectOnly=local;
             e.record("Инструмент • "+id);
             e.state("Рабочая среда • "+name);
-            if(name.equals("fs_list"))return list(raw,VirtualDisk.offset(args.getString("offset")));
+            if(name.equals("fs_list"))return list(raw,raw.startsWith("/photos/")?
+                Protocol.photoOffset(args.getString("offset")):VirtualDisk.offset(args.getString("offset")));
             if(name.equals("fs_stage"))return stage(raw,id);
             if(!name.equals("fs_run"))throw new IOException("tool");
             boolean py=args.getString("program").endsWith(".py");

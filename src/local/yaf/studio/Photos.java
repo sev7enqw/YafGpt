@@ -28,9 +28,9 @@ final class Photos {
     }
     static volatile List<Card> results=Collections.emptyList();
 
-    static String scene(Engine e,String month,String query)throws Exception{
+    static String scene(Engine e,String month,String query,int offset)throws Exception{
         if(!e.prefs.contains("oauth"))throw new Cloud.Issue("Для анализа изображений требуется вход в ChatGPT.");
-        String count=find(e,month);
+        String count=find(e,month,offset);
         List<Card> batch=new ArrayList<>();
         JSONArray parts=new JSONArray().put(new JSONObject().put("type","input_text").put("text",query));
         for(Card c:results){
@@ -41,7 +41,7 @@ final class Photos {
                 "data:image/jpeg;base64,"+Base64.getEncoder().encodeToString(bytes.toByteArray())));
             batch.add(c);
         }
-        if(batch.isEmpty())return count+" Нет доступных превью.";
+        if(batch.isEmpty()){results=Collections.emptyList();return count+" Нет доступных превью."; }
         results=batch;
         e.broker.approve("Передать OpenAI показанные миниатюры ("+batch.size()+") и запрос?",query,false,true);
         for(Card c:batch)try(android.os.ParcelFileDescriptor fd=e.getContentResolver().openFileDescriptor(c.uri,"r")){
@@ -85,6 +85,9 @@ final class Photos {
         }catch(java.io.IOException|RuntimeException unavailable){return -1;}
     }
     static String find(Engine e,String arg)throws Exception{
+        return find(e,arg,0);
+    }
+    static String find(Engine e,String arg,int offset)throws Exception{
         results=Collections.emptyList();
         boolean partial=e.checkSelfPermission(permissions()[0])!=0;
         if(partial && (Build.VERSION.SDK_INT<34 || e.checkSelfPermission(PART)!=0))
@@ -95,34 +98,40 @@ final class Photos {
         ContentResolver cr=e.getContentResolver();
         List<Match> matches=new ArrayList<>();
         int count,extra=0,checked=0;
-        boolean limited=false;
+        boolean incomplete=false;
         try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME,Media.DATE_TAKEN},
-                "datetaken >= ? AND datetaken < ?",new String[]{""+range[0],""+range[1]},"datetaken DESC")){
+                "datetaken >= ? AND datetaken < ?",new String[]{""+range[0],""+range[1]},"datetaken DESC, _id DESC")){
             if(c==null)throw new Cloud.Issue("Медиатека недоступна.");
             count=c.getCount();
-            while(matches.size()<12&&c.moveToNext())matches.add(new Match(c,c.getLong(2)));
+            if(offset<0)throw new Cloud.Issue("Нужно неотрицательное смещение.");
+            if(offset<count)c.moveToPosition(offset-1);
+            while(offset<count&&matches.size()<Protocol.PHOTO_PAGE&&c.moveToNext())matches.add(new Match(c,c.getLong(2)));
         }
-        // Only look at JPEGs already visible to this UID. Never substitute date_added for capture time.
-        if(matches.size()<12){
+        // A cursor counts examined rows, not matches. This also advances on an empty page.
+        // Undated JPEGs follow indexed rows in deterministic insertion order.
+        int next=offset+matches.size();
+        if(next>=count){
+            int skip=Math.max(0,offset-count);
             try(Cursor c=cr.query(Media.EXTERNAL_CONTENT_URI,new String[]{Media._ID,Media.DISPLAY_NAME},
-                    "datetaken IS NULL AND mime_type=?",new String[]{"image/jpeg"},"date_added DESC")){
-                if(c!=null){
-                    limited=c.getCount()>48;
-                    while(checked<48&&c.moveToNext()){
-                        e.guard();checked++;
-                        Uri uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
-                        long time=original(cr,uri);
-                        if(time!=-1&&time>=range[0]&&time<range[1]){
-                            matches.add(new Match(c,time));extra++;
-                        }
+                    "datetaken IS NULL AND mime_type=?",new String[]{"image/jpeg"},"date_added DESC, _id DESC")){
+                if(c==null)throw new Cloud.Issue("Не удалось проверить снимки без даты в индексе.");
+                int available=c.getCount();
+                if(skip>available)throw new Cloud.Issue("Медиатека изменилась. Начни с 0.");
+                c.moveToPosition(skip-1);
+                while(matches.size()<Protocol.PHOTO_PAGE&&checked<48&&c.moveToNext()){
+                    e.guard();checked++;
+                    Uri uri=ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI,c.getLong(0));
+                    long time=original(cr,uri);
+                    if(time==-1)incomplete=true;
+                    if(time!=-1&&time>=range[0]&&time<range[1]){
+                        matches.add(new Match(c,time));extra++;
                     }
                 }
+                next=Protocol.photoCursor(count,skip,checked,available);
             }
         }
-        matches.sort((a,b)->Long.compare(b.time,a.time));
         List<Card> cards=new ArrayList<>();
         for(Match item:matches){
-            if(cards.size()==12)break;
             e.guard();
             Bitmap preview=null;
             try{preview=cr.loadThumbnail(item.uri,new Size(320,320),null);}
@@ -131,9 +140,9 @@ final class Photos {
         }
         e.guard();
         results=cards;
-        return (partial?"Частичный доступ • ":"")+"Фото за "+arg+" по дате съёмки • "+(count+extra)+
-               (count+extra>12?" • показано 12":"")+
-               (checked>0?" • EXIF "+extra+" из "+checked:"")+
-               (limited?" • просмотрены только 48 последних JPEG без даты в индексе":"")+". Без даты пропущены.";
+        return (partial?"Частичный доступ • ":"")+"Фото за "+arg+" по дате съёмки • в индексе за месяц "+count+
+               " • offset="+offset+" • показано "+cards.size()+" • next="+next+
+               (checked>0?" • EXIF на странице "+extra+" из "+checked:"")+
+               (incomplete?" • часть дат недоступна":"")+".";
     }
 }

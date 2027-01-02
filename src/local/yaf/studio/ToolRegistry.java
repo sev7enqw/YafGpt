@@ -26,6 +26,7 @@ final class ToolRegistry {
         add("import_file","source");add("provider_export","path");add("fs_send","path","name");
         if(!e.remote&&e.job.work.isEmpty()){
             add("check_program","program","filename","sample","expected");
+            add("scene_page","month","query","offset");
             add("view_image","path");
             add("apk_import","package","part");
             add("apk_layout","app","layout","offset");
@@ -70,7 +71,16 @@ final class ToolRegistry {
             read=grant.isReadPermission();
             write=grant.isWritePermission();
         }
-        return new JSONObject().put("androidApi",sdk).put("web",e.remote?"disabled":"background HTTPS, HTML, search, links, download, text export; no JS or login").put("localDate",java.time.LocalDate.now().toString())
+        boolean local=!e.remote&&e.job.work.isEmpty();
+        boolean writable=e.prefs.getInt("policy",1)!=0;
+        JSONObject features=new JSONObject().put("projectWrite",writable)
+            .put("scope",e.remote?"telegram":local?"local":"copies")
+            .put("folderImport",local&&read&&writable).put("folderExport",local&&read&&write&&writable)
+            .put("photoPageSize",Protocol.PHOTO_PAGE).put("photoSearch",local&&!photos.equals("none"))
+            .put("sceneRequiresApproval",true).put("signedApkCopies",local&&writable)
+            .put("programExamples",local&&writable).put("autoResume",e.job.budget!=null)
+            .put("screenControl",false).put("note","Capabilities only. Verify the actual target and permissions before acting.");
+        return new JSONObject().put("capabilities",features).put("androidApi",sdk).put("web",e.remote?"disabled":"background HTTPS, HTML, search, links, download, text export; no JS or login").put("localDate",java.time.LocalDate.now().toString())
             .put("project","internal").put("freeMiB",w.root.toFile().getUsableSpace()>>20)
             .put("externalConnected",!e.job.scope.isEmpty()).put("externalReadGrant",read)
             .put("externalWriteGrant",write).put("photoPermission",photos)
@@ -140,7 +150,7 @@ final class ToolRegistry {
             .put("next","Use routes on project files. Confirm external transfers separately.").toString();
     }
     static boolean mutates(String name){
-        return !name.matches("view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
+        return !name.matches("scene_page|view_image|apk_layout|apk_palette|apk_manifest|apk_tree|apk_diff|apk_plan|apk_list|player|app_routes|routes|outcomes|tool_catalog|index|yaf|versions|version_diff|fs_list|handlers|programs|web_assets|web_slice|web_read|web_search|web_follow|web_find|preview_page|environment|file_info|public_search|archive_info|apps|inspect|app_support|tree|read|read_many|grep|diff|run|js|py|analyze|list|find|scene|photos|ask");
     }
     String invoke(String name,JSONObject a)throws Exception{
         return invoke(name,a,null);
@@ -333,7 +343,7 @@ final class ToolRegistry {
             apkArg=packageName;
         }
         if(localQuery||AutoPolicy.local(e.prefs.getInt("policy",1),e.remote,name))e.broker.scope();
-        else e.broker.approve("/"+name,detail,write,name.matches("check_program|apk_rebuild|apk_layout|apk_export_build|apk_palette|apk_theme|apk_style|apk_manifest|apk_tree|apk_plan|apk_patch|apk_diff|apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
+        else e.broker.approve("/"+name,detail,write,name.matches("scene_page|check_program|apk_rebuild|apk_layout|apk_export_build|apk_palette|apk_theme|apk_style|apk_manifest|apk_tree|apk_plan|apk_patch|apk_diff|apk_import|apk_list|apk_extract|apk_customize|restore_version|cut_movie|handlers|compute|filter|apply_program|import_file|export_file|import_text|apps|inspect|app_support|app_routes|js|py|run|analyze|transform|patch|undo|scene|photos|write|pack|photo_filter|slideshow|movie"));
         e.guard();
         String call=UUID.randomUUID().toString();
         e.record("Инструмент • "+name+" • "+call);
@@ -482,7 +492,12 @@ final class ToolRegistry {
             }
             case "py":return Sandbox.execute(e,arg,true).report();
             case "js":return Sandbox.run(e,arg);
-            case "scene":return Photos.scene(e,arg,a.getString("query"));
+            case "scene":return Photos.scene(e,arg,a.getString("query"),0);
+            case "scene_page":{
+                if(disk==null)disk=new PhoneDisk(e,w);
+                String status=Photos.scene(e,arg,a.getString("query"),Protocol.photoOffset(a.getString("offset")));
+                return disk.photoRows(arg,status);
+            }
             case "photos":return Photos.find(e,arg);
             case "pack":return Artifacts.pack(e,w);
             case "pdf":return Artifacts.pdf(e,w.read(arg));

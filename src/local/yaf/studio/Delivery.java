@@ -243,6 +243,7 @@ final class Delivery {
     }
     static String description(String tool){
         switch(tool){
+            case "scene_page":return "Искать по содержанию страницы фото YYYY-MM. Согласие на миниатюры отдельно. Возвращает совпадения с путями и next, начинай с 0.";
             case "environment":return "Текущие права, подключённая папка, режим, место и среда исполнения. Не перечисляет личные файлы.";
             case "app_routes":return "Проверить для видимого приложения доступные фоновые действия и форматы Android. Учитывай eligible.";
             case "routes":return "Возможные действия для конкретных файлов проекта. Пути через |.";

@@ -314,12 +314,83 @@ public class Probe extends Activity {
         if(db.recover(p)||db.next()!=null)throw new IOException("waiting");
         Log.i("YafTest","PASS agent SQLite resume and replay protection");
     }
+    // Dedicated emulator fixture. No account, external files, or model connection.
+    static final class PhotoContext extends Engine {
+        PhotoContext(Context c){attachBaseContext(c);}
+        @Override void guard()throws InterruptedException{if(Thread.currentThread().isInterrupted())throw new InterruptedException();}
+    }
+    void photoPages()throws Exception{
+        if(!getPackageName().endsWith(".lab")||!Build.HARDWARE.startsWith("ranchu")||
+            getSharedPreferences("studio",0).contains("oauth")||Engine.live!=null)
+            throw new IOException("Fresh emulator lab required");
+        ContentResolver cr=getContentResolver();
+        android.graphics.Bitmap pixel=android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888);
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        pixel.compress(android.graphics.Bitmap.CompressFormat.JPEG,90,data);
+        pixel.recycle();
+        java.util.List<Uri> created=new java.util.ArrayList<>();
+        long base=java.time.LocalDate.of(2017,4,15).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        try{
+            for(int i=0;i<50;i++){
+                ContentValues values=new ContentValues();
+                values.put("_display_name","YafPage"+i+".jpg");
+                values.put("mime_type","image/jpeg");
+                values.put("relative_path","Pictures/YafPageTests");
+                values.put("is_pending",1);
+                Uri row=cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+                if(row==null)throw new IOException("insert fixture");
+                created.add(row);
+                try(OutputStream file=cr.openOutputStream(row)){file.write(data.toByteArray());}
+                try(ParcelFileDescriptor fd=cr.openFileDescriptor(row,"rw")){
+                    android.media.ExifInterface exif=new android.media.ExifInterface(fd.getFileDescriptor());
+                    String stamp=String.format(java.util.Locale.US,"2017:04:15 12:00:%02d",i);
+                    exif.setAttribute("DateTimeOriginal",stamp);
+                    exif.setAttribute("DateTime",stamp);
+                    exif.saveAttributes();
+                }
+                values.clear();values.put("datetaken",base+1000L*i);
+                values.put("is_pending",0);
+                if(cr.update(row,values,null,null)!=1)throw new IOException("publish fixture");
+            }
+            Log.i("YafTest","50 test photos added");
+            Engine e=ui(()->new PhotoContext(this));
+            e.prefs=getSharedPreferences("page-test",0);
+            e.prefs.edit().putString("project","PageTest").commit();
+            e.broker=new CapabilityBroker(e);
+            try(MatrixCursor task=new MatrixCursor("id,request,project,scope,model,source,checkpoint,work,thread".split(","))){
+                task.addRow(new Object[]{1L,"pages","PageTest","","offline","",null,"",""});
+                task.moveToFirst();
+                e.job=new TaskStore.Job(task);
+            }
+            PhoneDisk disk=new PhoneDisk(e,new Workspace(getFilesDir(),"PageTest"));
+            String first=null;
+            int pos=0;
+            for(int offset=0;offset!=-1;offset=(offset==48?-1:offset+12)){
+                String rows=disk.list("/photos/2017-04",offset);
+                Log.i("YafTest",rows.split("\\n")[0]);
+                if(!rows.contains("next="+(offset==48?-1:offset+12)))throw new IOException("wrong offset");
+                if(first==null)first=rows.split("\\n")[1].split(" ")[0];
+                for(Photos.Card card:Photos.results){
+                    if(!card.label.equals("YafPage"+(49-pos)+".jpg"))throw new IOException("order "+pos);
+                    pos++;
+                }
+            }
+            if(pos!=50)throw new IOException("count "+pos);
+            try(InputStream old=disk.open(new VirtualDisk.Path(first))){if(old.read()!=255)throw new IOException("old handle");}
+            Log.i("YafTest","PASS 50 photos over 5 pages in MediaStore, ordered, earlier handle readable");
+        }finally{
+            Photos.results=java.util.Collections.emptyList();
+            for(Uri uri:created)cr.delete(uri,null,null);
+            Log.i("YafTest","Removed test pictures");
+        }
+    }
     public void onCreate(Bundle b){
         super.onCreate(b);
         if(b!=null)return;
         new Thread(()->{
             try{
                 Engine.channels(this);
+                if("pages".equals(getIntent().getStringExtra("suite"))){photoPages();return;}
                 if("theme".equals(getIntent().getStringExtra("suite"))){
                     SharedPreferences prefs=getSharedPreferences("studio",0);
                     if(prefs.contains("oauth")||Engine.live!=null||!getPackageName().endsWith(".lab"))
